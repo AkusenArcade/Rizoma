@@ -204,6 +204,14 @@ end
 
 -- On a disk plugged in.
 function M.on_drive(v: any)
+    -- An internal disk is mounted where the system has it: opened only.
+    if v.fixed then
+        show {
+            { text = "Open", off = v.busy ~= "", act = function() drives.open(v.device) end },
+            { text = "Open in a new tab", off = v.busy ~= "", act = function() drives.open(v.device, true) end },
+        }
+        return
+    end
     show {
         { text = if v.mount then "Open" else "Mount and open", off = v.busy ~= "", act = function() drives.open(v.device) end },
         { text = "Open in a new tab", off = v.busy ~= "", act = function() drives.open(v.device, true) end },

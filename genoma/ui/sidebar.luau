@@ -162,8 +162,23 @@ local function row(place: () -> any): any
     end))
 end
 
--- A disk plugged in: its stick is filled as far as it is used; not mounted, it
--- stands back. It is ejected from here.
+-- A disk: how full it is, a pie at the panel's right edge and the figure
+-- under its name; not mounted, it stands back. A stick is ejected from here.
+local PIE, EJECT = 16, 28
+-- The slice as a fan of a fixed number of points (icons/drive-used.svg
+-- holds it empty, with as many), so that one fill turns into another point
+-- by point; its radius leaves a gap inside the thread.
+local SLICE_STEPS, SLICE_R = 48, 5
+local function slice(used: number): string
+    local turn = math.clamp(used, 0, 1) * math.pi * 2
+    local out = { "M8 8" }
+    for i = 0, SLICE_STEPS do
+        local a = turn * i / SLICE_STEPS
+        table.insert(out, string.format("L%.3f %.3f", 8 + SLICE_R * math.sin(a), 8 - SLICE_R * math.cos(a)))
+    end
+    table.insert(out, "Z")
+    return table.concat(out, " ")
+end
 local function drive(v: () -> drives.Volume): any
     local over, over_eject = g.signal(false), g.signal(false)
     local function mounted(): boolean return v().mount ~= nil end
@@ -176,21 +191,20 @@ local function drive(v: () -> drives.Volume): any
         return m ~= nil and exchange.welcome("place", m)
     end
     local function ink(): string return if here() then look.primary() elseif mounted() then look.text() else look.text_faint() end
+    local function known(): boolean return v().used ~= nil end
+    -- Nearly full, it is said in the alert's colour.
+    local function full(): boolean return (v().used or 0) >= 0.95 end
+    local function ejects(): boolean return mounted() and not v().fixed and v().busy == "" end
     local function said(): string
         local it = v()
         if it.busy ~= "" then return it.busy end
-        return if it.writing then "writing" else ""
+        if it.writing then return "writing" end
+        return if it.used then `{math.round(it.used * 100)}% used` else ""
     end
-    local function level(): string
-        local h = 9.5 * (v().used or 0)
-        if h < 0.05 then return "M8.75 19.25 H15.25 Z" end
-        local r, t = math.min(1.25, h / 2), 19.25 - h
-        return string.format(
-            "M8.75 %.3f a%.3f %.3f 0 0 1 %.3f %.3f H%.3f a%.3f %.3f 0 0 1 %.3f %.3f V%.3f a%.3f %.3f 0 0 1 %.3f %.3f H%.3f a%.3f %.3f 0 0 1 %.3f %.3f Z",
-            t + r, r, r, r, -r, 15.25 - r, r, r, r, r, 19.25 - r, r, r, -r, r, 8.75 + r, r, r, -r, -r
-        )
+    -- What is left of the row once the icon, the pie and the eject are in.
+    local function room(): number
+        return M.WIDTH - PAD * 2 - 24 - ICON - 12 - (if known() then 12 + PIE else 0) - (if ejects() then 12 + EJECT else 0)
     end
-    local EJECT = 28
     return g.capsule(exchange.target({
         role = "button",
         name = "Drive",
@@ -217,38 +231,21 @@ local function drive(v: () -> drives.Volume): any
             elseif button == 273 then actions.on_drive(it)
             end
         end,
-        -- The drive rasterised whole (g.icon: clean thin strokes), and over
-        -- it how full it is, a shape that moves (g.svg's part).
-        g.box {
+        g.icon {
             width = ICON,
             height = ICON,
+            icon = if g.untracked(v).fixed then "icons/computer" else "icons/drive",
+            color = ink,
             opacity = function() return if mounted() then 1 else 0.7 end,
-            g.icon {
-                overlay = true,
-                attach = "corner",
-                width = ICON,
-                height = ICON,
-                icon = "icons/drive",
-                color = ink,
-            },
-            g.svg {
-                overlay = true,
-                attach = "corner",
-                width = ICON,
-                height = ICON,
-                src = g.dir .. "/icons/drive-level.svg",
-                color = ink,
-                parts = { level = { d = level, fill = ink, opacity = 0.45, transition = { d = "ui_change" } } },
-            },
         },
         g.box {
             direction = "column",
             align = "start",
             justify = "center",
-            width = M.WIDTH - PAD * 2 - 24 - 24 - ICON - EJECT,
+            width = room,
             g.text {
                 text = function() return v().name end,
-                max_width = M.WIDTH - PAD * 2 - 24 - 24 - ICON - EJECT,
+                max_width = room,
                 ellipsize = "end",
                 color = function() return if mounted() then look.text() else look.text_muted() end,
                 font = look.technical,
@@ -256,20 +253,28 @@ local function drive(v: () -> drives.Volume): any
                 weight = function() return if here() then 700 else 500 end,
                 tracking = 0.02,
             },
-            -- What is being done to it: until it is over it is not to be pulled.
+            -- What is being done to it (until it is over it is not to be
+            -- pulled), else how full it is.
             g.text {
                 present = function() return said() ~= "" end,
                 text = said,
-                color = look.primary,
+                max_width = room,
+                ellipsize = "end",
+                color = function()
+                    local it = v()
+                    if it.busy ~= "" or it.writing then return look.primary() end
+                    return if full() then look.alert() else look.text_faint()
+                end,
                 font = look.technical,
                 size = look.font_meta - 1,
+                tabular = true,
             },
         },
         g.box {
             id = "eject",
             role = "button",
             name = "Eject",
-            present = function() return mounted() and v().busy == "" end,
+            present = ejects,
             width = EJECT,
             height = EJECT,
             align = "center",
@@ -278,6 +283,16 @@ local function drive(v: () -> drives.Volume): any
             on_press = function() end,
             on_click = function(button: number) if button == 272 then drives.eject(g.untracked(v).id) end end,
             ui.glyph("eject", 16, function() return false end, function() return if over_eject.value then look.text() else look.text_faint() end),
+        },
+        -- The pie: a thread round it, and the part used filled from the top,
+        -- clockwise.
+        g.svg {
+            present = known,
+            width = PIE,
+            height = PIE,
+            src = g.dir .. "/icons/drive-used.svg",
+            color = function() return if full() then look.alert() else ink() end,
+            parts = { slice = { d = function() return slice(v().used or 0) end, transition = { d = "ui_change" } } },
         },
     }, "place", function() return v().mount end, function(path: string) browser.go(path) end))
 end

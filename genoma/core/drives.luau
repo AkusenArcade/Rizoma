@@ -1,5 +1,6 @@
 --!strict
--- The disks plugged in: each volume a place, whether it is mounted or not.
+-- The disks plugged in: each volume a place, whether it is mounted or not;
+-- and the internal ones, by the volumes mounted somewhere of the user's.
 local g = require("@genoma")
 local service = require("@genoma/drives")
 local notice = require("core/notice")
@@ -9,7 +10,8 @@ local paths = require("core/paths")
 local M = {}
 
 -- `used`: how full, 0 to 1, nil while it is not known. `writing`: it is not
--- safe to pull. `busy` is what is being done to it, "" nothing.
+-- safe to pull. `busy` is what is being done to it, "" nothing. `fixed`: an
+-- internal disk, never ejected from here.
 export type Volume = {
     id: string,
     device: string,
@@ -18,12 +20,17 @@ export type Volume = {
     size: number,
     kind: string,
     used: number?,
+    fixed: boolean,
     writing: boolean,
     busy: string,
 }
 
 -- Less is the disk's own bookkeeping.
 local WRITING = 4096
+
+-- The internal disks too (a data disk on /mnt). Asked for so, a genoma
+-- before 0.1.28 that does not know it still lists the sticks.
+pcall(function() service:include_fixed(true) end)
 
 M.list = g.computed(function(): { Volume }
     local out: { Volume } = {}
@@ -38,6 +45,7 @@ M.list = g.computed(function(): { Volume }
                 size = v.size,
                 kind = v.kind,
                 used = if mount and v.free and v.size > 0 then math.clamp(1 - v.free / v.size, 0, 1) else nil,
+                fixed = d.fixed == true,
                 writing = d.rate >= WRITING,
                 busy = d.busy,
             })

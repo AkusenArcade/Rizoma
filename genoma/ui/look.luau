@@ -61,6 +61,8 @@ function M.node(): string return structural(if M.is_dark() then 0.43 else 0.62) 
 function M.rim(): string return structural(if M.is_dark() then 0.55 else 0.50) end
 function M.text_muted(): string return g.colour.alpha(M.text(), 0.70) end
 function M.text_faint(): string return g.colour.alpha(M.text(), 0.54) end
+-- The desktop's alert: what has gone too far.
+function M.alert(): string return theme.get("danger") end
 
 -- One light, from above: lighter at the top, darker at the bottom.
 function M.gradient_top(hex: string): string
