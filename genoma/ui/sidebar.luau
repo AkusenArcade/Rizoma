@@ -350,11 +350,18 @@ function M.new(t: { [string]: any }): any
     -- There while it is shown and until it has closed: what cannot be seen
     -- would still take the presses.
     local there = g.signal(g.untracked(shown))
+    -- Pinned or floating as it was drawn: unpinning closes it, and its
+    -- glass, blur and outline stay the pinned ones while it goes.
+    local docked = g.signal(g.untracked(t.pinned))
+    g.watch(t.pinned, function(on: boolean)
+        if on or g.untracked(t.open) then docked.value = on end
+    end)
     local putting_away: any = nil
     g.watch(shown, function(on: boolean)
         if putting_away then putting_away:stop() end
         putting_away = nil
         if on then
+            docked.value = g.untracked(t.pinned)
             there.value = true
         else
             putting_away = g.after(look.CLOSE, function()
@@ -385,10 +392,12 @@ function M.new(t: { [string]: any }): any
         radius = function() return if t.pinned() then look.in_corner(E)() else look.shaped(look.radius_panel) end,
         clip = true,
         opacity = function() return if grown.value then 1 else 0 end,
-        fill = function() return if t.pinned() then look.glass() else look.glass_over() end,
-        rim_top = look.rim,
-        rim_bottom = look.line,
-        backdrop_blur = function() return if t.pinned() then 0 else look.glass_blur end,
+        fill = function() return if docked.value then look.glass() else look.glass_over() end,
+        -- Pinned, no outline: beside the window's own lit edge it was one
+        -- more of several close lines; floating over the names it is a cell.
+        rim_top = function() return if docked.value then look.CLEAR else look.rim() end,
+        rim_bottom = function() return if docked.value then look.CLEAR else look.line() end,
+        backdrop_blur = function() return if docked.value then 0 else look.glass_blur end,
         transition = { offset_y = timing, width = timing, opacity = timing },
         on_press = function() end,
         on_click = function() end,

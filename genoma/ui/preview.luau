@@ -376,10 +376,17 @@ function M.new(t: { [string]: any }): any
     local grown = g.signal(g.untracked(shown))
     local from = g.signal(nil :: any)
     local closing = g.signal(false)
+    -- Pinned or floating as it was drawn: unpinning closes it, and its
+    -- glass, blur and outline stay the pinned ones while it goes.
+    local docked = g.signal(g.untracked(t.pinned))
+    g.watch(t.pinned, function(on: boolean)
+        if on or g.untracked(t.open) then docked.value = on end
+    end)
     local putting_away: any = nil
     g.watch(shown, function(on: boolean)
         if putting_away then putting_away:stop() end
         putting_away = nil
+        if on then docked.value = g.untracked(t.pinned) end
         -- From the entry, and back to it, wherever it is by then.
         closing.value = not on
         from.value = g.untracked(t.origin)
@@ -417,10 +424,12 @@ function M.new(t: { [string]: any }): any
         radius = look.round(look.radius_panel),
         clip = true,
         opacity = function() return if grown.value then 1 else 0 end,
-        fill = function() return if t.pinned() then look.glass() else look.glass_over() end,
-        rim_top = look.rim,
-        rim_bottom = look.line,
-        backdrop_blur = function() return if t.pinned() then 0 else look.glass_blur end,
+        fill = function() return if docked.value then look.glass() else look.glass_over() end,
+        -- Pinned, no outline: beside the window's own lit edge it was one
+        -- more of several close lines; floating over the names it is a cell.
+        rim_top = function() return if docked.value then look.CLEAR else look.rim() end,
+        rim_bottom = function() return if docked.value then look.CLEAR else look.line() end,
+        backdrop_blur = function() return if docked.value then 0 else look.glass_blur end,
         transition = { offset_x = timing, offset_y = timing, width = timing, height = timing, opacity = timing },
         on_press = function() end,
         on_click = function() end,
