@@ -30,6 +30,7 @@ case "$1" in
             fi
         done
         rm -f -- "${XDG_DATA_HOME:-$HOME/.local/share}/dbus-1/services/org.freedesktop.impl.portal.desktop.rizoma.service"
+        busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus ReloadConfig 2>/dev/null
         systemctl --user try-restart xdg-desktop-portal.service 2>/dev/null
         exit 0 ;;
 esac

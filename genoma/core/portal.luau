@@ -285,9 +285,15 @@ function M.is_chooser(): boolean
     return false
 end
 
--- The portal reads its files when it starts.
+-- The portal reads its files when it starts; the session bus (dbus-broker)
+-- learns of a service file added or taken away only when told to reload.
 local function portal_again()
-    g.process { command = { "systemctl", "--user", "try-restart", "xdg-desktop-portal.service" } }
+    g.process {
+        command = { "busctl", "--user", "call", "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "ReloadConfig" },
+        on_exit = function()
+            g.process { command = { "systemctl", "--user", "try-restart", "xdg-desktop-portal.service" } }
+        end,
+    }
 end
 
 function M.set_chooser(on: boolean)
