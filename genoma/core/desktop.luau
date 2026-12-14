@@ -29,8 +29,9 @@ end
 M.asked = {} :: { string }
 for line in string.gmatch(g.env("RIZOMA_OPEN") or "", "[^\n]+") do table.insert(M.asked, located(line)) end
 
--- Whether there is a window: one that waits to be asked has none yet.
-M.shown = g.state("rizoma.shown", M.mode ~= "service")
+-- Whether there is a window: one that waits to be asked has none yet, and
+-- the one that only switches the dialogs on at login (core/portal) none.
+M.shown = g.state("rizoma.shown", M.mode ~= "service" and M.mode ~= "portal-auto")
 
 -- ---- Asked over D-Bus -------------------------------------------------------------------
 

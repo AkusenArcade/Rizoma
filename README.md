@@ -16,6 +16,9 @@ rizoma [folder …]        # each in a tab
 ```
 
 To open folders with it everywhere, turn DEFAULT on in the cell of the button at
-the foot's right.
+the foot's right. DIALOGS, in the same cell, makes it every program's Open and
+Save dialog (through xdg-desktop-portal); under Bioma that comes on by itself
+at login (`rizoma --portal-auto`) until you switch it off, which is
+remembered. `rizoma --portal-off` switches it off from a terminal.
 
 It needs a Genoma newer than 0.1.24.

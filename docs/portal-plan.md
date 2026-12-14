@@ -139,7 +139,9 @@ parent) is centred on the active monitor.
 1. The chooser is the full Rizoma browser in picker mode, not the kit's
    `file_picker`.
 2. Off until switched on in Rizoma's settings; GTK's dialog stays the
-   fallback.
+   fallback. Changed 2026-12-14: with Bioma it comes on by itself at
+   login (`rizoma --portal-auto`), and stays off once the person switches
+   it off.
 3. Yes: Bioma's session makes GTK and Qt programs use the portal's chooser
    (GTK 3 `GTK_USE_PORTAL=1`, GTK 4 `GDK_DEBUG=portals`, Qt
    `QT_QPA_PLATFORMTHEME=xdgdesktopportal` unless the person has a platform
@@ -186,3 +188,13 @@ parent) is centred on the active monitor.
   Bioma's `scripts/launch` sets GTK_USE_PORTAL, GDK_DEBUG=portals and the
   Qt portal theme (unless the person's own) while Rizoma is the chooser
   of the session's desktop.
+- 2026-12-14, Akusen: on by itself with Bioma. `rizoma --portal-auto`
+  (no window, ends when done) switches it on in every desktop's file
+  where it is not yet, unless `~/.config/rizoma/dialogs-off` is there: the
+  person's no, written when the switch is turned off or by
+  `rizoma --portal-off`, and taken away when the switch is turned on.
+  Bioma runs it once per login (`services/dialogs.luau`), only when the
+  launcher knows the option. Tested isolated (headless Stroma, private
+  bus, stubbed busctl/systemctl): fresh home, again (nothing done), after
+  --portal-off (stays off), over a person's own FileChooser line (kept as
+  `# Rizoma: before`, restored byte for byte by --portal-off).

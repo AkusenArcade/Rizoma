@@ -7,7 +7,10 @@
 #   rizoma --service              waits to be asked over D-Bus (FileManager1)
 #   rizoma --portal               the desktop's Open dialog (xdg-desktop-portal)
 #   rizoma --pick                 one dialog, for --portal (RIZOMA_PICK says it)
-#   rizoma --portal-off           programs' dialogs back to what they were
+#   rizoma --portal-off           programs' dialogs back to what they were,
+#                                 and kept so
+#   rizoma --portal-auto          Rizoma as programs' dialogs, unless switched
+#                                 off before (Bioma runs it at login)
 #
 # Paths or file:// URIs. GENOMA names another genoma to run it with.
 dir="${RIZOMA_DIR:-/usr/share/rizoma}"
@@ -17,6 +20,7 @@ case "$1" in
     --properties) mode=properties; shift ;;
     --service) mode=service; shift ;;
     --portal) mode=portal; shift; RIZOMA_IPC="${RIZOMA_IPC:-rizoma-portal}" ;;
+    --portal-auto) mode=portal-auto; shift; RIZOMA_IPC="${RIZOMA_IPC:-rizoma-portal-auto}" ;;
     --pick) mode=pick; shift ;;
     --portal-off)
         # As the switch in Rizoma does (core/portal.luau), without a window.
@@ -30,6 +34,9 @@ case "$1" in
             fi
         done
         rm -f -- "${XDG_DATA_HOME:-$HOME/.local/share}/dbus-1/services/org.freedesktop.impl.portal.desktop.rizoma.service"
+        # The person's no: --portal-auto leaves it off from now on.
+        own="${XDG_CONFIG_HOME:-$HOME/.config}/rizoma"
+        mkdir -p "$own" && echo "Switched off by rizoma --portal-off: the login does not switch it on again." > "$own/dialogs-off"
         busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus ReloadConfig 2>/dev/null
         systemctl --user try-restart xdg-desktop-portal.service 2>/dev/null
         exit 0 ;;

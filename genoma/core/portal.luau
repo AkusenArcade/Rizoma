@@ -180,6 +180,10 @@ end
 -- Rizoma cannot start). Each line it changes says what it was, so off
 -- puts it back; a file it wrote whole says so in its first line, and goes.
 -- `rizoma --portal-off` does the same without a window.
+--
+-- Switched off by the person, here or by `rizoma --portal-off`, it stays
+-- off: `rizoma --portal-auto`, which Bioma runs at each login, switches it
+-- on only while the person has not said no.
 local CONFIG = (g.env("XDG_CONFIG_HOME") or (paths.home .. "/.config")) .. "/xdg-desktop-portal"
 local SERVICES = (g.env("XDG_DATA_HOME") or (paths.home .. "/.local/share")) .. "/dbus-1/services"
 -- The compositors are peers: each has its file.
@@ -191,6 +195,10 @@ local WRITTEN = "# Written by Rizoma: switched off, it goes."
 -- What tells the portal of Rizoma, from the package (root's to put there).
 local described = g.file { path = "/usr/share/xdg-desktop-portal/portals/rizoma.portal" }
 local service = g.file { path = SERVICES .. "/" .. NAME .. ".service" }
+-- The person's no, as the launcher's --portal-off leaves it too.
+local OWN = (g.env("XDG_CONFIG_HOME") or (paths.home .. "/.config")) .. "/rizoma"
+local DECLINED = OWN .. "/dialogs-off"
+local declined = g.file { path = DECLINED, watch = false }
 local mine: { [string]: any } = {}
 local systems: { [string]: any } = {}
 for _, d in DESKTOPS do
@@ -287,19 +295,23 @@ end
 
 -- The portal reads its files when it starts; the session bus (dbus-broker)
 -- learns of a service file added or taken away only when told to reload.
-local function portal_again()
+local function portal_again(done: (() -> ())?)
     g.process {
         command = { "busctl", "--user", "call", "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "ReloadConfig" },
         on_exit = function()
-            g.process { command = { "systemctl", "--user", "try-restart", "xdg-desktop-portal.service" } }
+            g.process {
+                command = { "systemctl", "--user", "try-restart", "xdg-desktop-portal.service" },
+                on_exit = function() if done then done() end end,
+            }
         end,
     }
 end
 
-function M.set_chooser(on: boolean)
-    if on and not g.untracked(M.can_be_chooser) then return end
+-- On or off; `person` when the person chose, so that a no is remembered and
+-- a yes forgets it. `done` once the portal has been told.
+local function apply(on: boolean, person: boolean, done: (() -> ())?)
     g.process {
-        command = { "mkdir", "-p", CONFIG, SERVICES },
+        command = { "mkdir", "-p", CONFIG, SERVICES, OWN },
         on_exit = function()
             local gone: { string } = {}
             for _, d in DESKTOPS do
@@ -318,12 +330,22 @@ function M.set_chooser(on: boolean)
             else
                 table.insert(gone, SERVICES .. "/" .. NAME .. ".service")
             end
+            if person and on then
+                table.insert(gone, DECLINED)
+            elseif person then
+                declined:write("Switched off in Rizoma: the login does not switch it on again.\n")
+            end
             g.process {
                 command = { "rm", "-f", "--", table.unpack(gone) },
-                on_exit = portal_again,
+                on_exit = function() portal_again(done) end,
             }
         end,
     }
+end
+
+function M.set_chooser(on: boolean)
+    if on and not g.untracked(M.can_be_chooser) then return end
+    apply(on, true)
 end
 
 -- ---- Served ----------------------------------------------------------------------
@@ -399,6 +421,18 @@ if desktop.mode == "portal" then
     })
     -- Started by the bus for a request: if it never comes, it ends.
     idle()
+elseif desktop.mode == "portal-auto" then
+    -- At login, from Bioma: on, unless the person said no, it cannot be, or
+    -- it already is in every desktop's file. Then it ends.
+    local missing = service.text == nil
+    for _, d in DESKTOPS do
+        if not chosen_in(mine[d].text) then missing = true end
+    end
+    if declined.text ~= nil or not M.can_be_chooser() or not missing then
+        g.after(0, function() g.quit() end)
+    else
+        apply(true, false, function() g.quit() end)
+    end
 elseif desktop.mode == "pick" then
     -- A dialog of its own, for a request the portal's process could not
     -- take at once: the choice goes back to it, then this ends.
