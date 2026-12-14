@@ -21,7 +21,9 @@ local STARTED: { { string } } = {}
 for _, p in START do table.insert(STARTED, { p }) end
 
 -- Kept through a reload while Rizoma is written: only where they are.
-local kept = g.state("rizoma.tabs", { tabs = STARTED, at = {}, tab = 1 } :: any)
+-- As JSON: a table does not outlive the load that made it (g.state keeps
+-- text, numbers and booleans across a reload, a table only within one).
+local kept = g.state("rizoma.tabs", g.to_json { tabs = STARTED, at = {}, tab = 1 })
 
 local count = 0
 local function made(list: { string }, at: number): Tab
@@ -33,7 +35,10 @@ end
 
 local first: { Tab } = {}
 do
-    local was = g.untracked(function() return kept.value end)
+    local ok, read = pcall(g.parse_json, g.untracked(function() return kept.value end))
+    local was: any = if ok and type(read) == "table" and type(read.tabs) == "table" then read else { tabs = STARTED, at = {}, tab = 1 }
+    was.at = if type(was.at) == "table" then was.at else {}
+    was.tab = tonumber(was.tab) or 1
     for i, list in was.tabs do table.insert(first, made(list, was.at[i] or 1)) end
     if #first == 0 then table.insert(first, made({ START[1] }, 1)) end
     M.tabs = g.signal(first)
@@ -48,7 +53,7 @@ g.effect(function()
         table.insert(out.at, t.at.value)
         if t == M.tab.value then out.tab = i end
     end
-    g.untracked(function() kept.value = out end)
+    g.untracked(function() kept.value = g.to_json(out) end)
 end)
 
 local function now<T>(f: () -> T): T return g.untracked(f) end
