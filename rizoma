@@ -5,6 +5,8 @@
 #   rizoma --select <file> …      the folders around them, standing on them
 #   rizoma --properties <file> …  and what there is to know of them
 #   rizoma --service              waits to be asked over D-Bus (FileManager1)
+#   rizoma --portal               the desktop's Open dialog (xdg-desktop-portal)
+#   rizoma --pick                 one dialog, for --portal (RIZOMA_PICK says it)
 #
 # Paths or file:// URIs. GENOMA names another genoma to run it with.
 dir="${RIZOMA_DIR:-/usr/share/rizoma}"
@@ -13,6 +15,8 @@ case "$1" in
     --select) mode=select; shift ;;
     --properties) mode=properties; shift ;;
     --service) mode=service; shift ;;
+    --portal) mode=portal; shift; RIZOMA_IPC="${RIZOMA_IPC:-rizoma-portal}" ;;
+    --pick) mode=pick; shift ;;
 esac
 what=
 for a in "$@"; do

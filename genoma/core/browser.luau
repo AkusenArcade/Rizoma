@@ -8,6 +8,7 @@ local mime = require("@genoma/mime")
 local notice = require("core/notice")
 local panes = require("core/panes")
 local paths = require("core/paths")
+local picker = require("core/picker")
 
 local M: { [string]: any } = {}
 
@@ -101,6 +102,12 @@ function M.open(e: any)
     end
     if e.dir then
         M.go(e.path)
+        return
+    end
+    -- Another program's dialog: a file opened is the one chosen; asked for
+    -- folders, a file is nothing.
+    if g.untracked(picker.on) then
+        if not g.untracked(picker.directory) then picker.choose({ e.path }) end
         return
     end
     if M.extracts(e) then return end

@@ -40,6 +40,11 @@ local properties = require("ui/properties")
 local compress_cell = require("ui/compress_cell")
 local archives = require("core/archives")
 local view_cell = require("ui/view_cell")
+local picker = require("core/picker")
+require("core/portal")
+-- Another program's Open dialog (core/portal): the window is shown only
+-- while it is somebody's.
+local dialog = desktop.mode == "portal" or desktop.mode == "pick"
 
 local E, GAP, H = look.margin_edge, look.gap, look.cell_height
 -- Narrower than this, the places float over the folder.
@@ -139,6 +144,16 @@ g.watch(function() return browser.filtering.value end, function(on: boolean) if 
 -- ---- Keys ---------------------------------------------------------------------------
 
 local function open_chosen()
+    -- Another program's dialog: several files chosen are its answer.
+    if g.untracked(picker.on) and g.untracked(selection.count) > 1 then
+        local chosen: { string } = {}
+        local folders = g.untracked(picker.directory)
+        for _, e in g.untracked(function() return selection.entries(1000) end) do
+            if (e.dir == true) == folders then table.insert(chosen, e.path) end
+        end
+        picker.choose(chosen)
+        return
+    end
     if g.untracked(browser.in_trash) then
         operations.restore(selection.list())
         return
@@ -244,6 +259,8 @@ local function escape()
         browser.say(nil)
     elseif g.untracked(function() return browser.filtering.value or browser.looking() end) then
         stop_filtering()
+    elseif g.untracked(picker.on) then
+        picker.cancel()
     else
         browser.leave()
     end
@@ -586,11 +603,18 @@ local function button_w(label: string, new: boolean?): number return foot_field.
 local function field_w(): number
     return math.min(FIELD, math.max(120, width() - right_w() - GAP * 2 - (look.action_height + 8) * 4))
 end
+-- Another program's dialog: its CANCEL and accept buttons, at the right.
+local function picker_w(): number
+    local function w(label: string): number return math.ceil(foot_field.word(string.upper(label))) + 28 end
+    return w("Cancel") + 8 + w(picker.accept_label())
+end
 local function foot_room(): number
-    local used = (if browser.filtering.value then field_w() else button_w("Filter")) + 8 + (if colours_shown() then COLOURS + 8 else 0) + button_w("Preview") + 8 + button_w("Two panes") + 8
+    local used = (if browser.filtering.value then field_w() else button_w("Filter")) + 8 + (if colours_shown() then COLOURS + 8 else 0) + button_w("Preview") + 8
+        + (if picker.on() then 0 else button_w("Two panes") + 8)
         + (if browser.in_trash() then button_w("Put back") + 8 + button_w("Empty")
             elseif naming.value then field_w() else button_w("New folder", true))
-        + (if tabs.any() then 0 else 8 + button_w("New tab", true)) + GAP
+        + (if tabs.any() or picker.on() then 0 else 8 + button_w("New tab", true)) + GAP
+        + (if picker.on() then picker_w() + GAP else 0)
     return math.max(120, width() - right_w() - GAP - used)
 end
 
@@ -740,6 +764,7 @@ local foot = g.box {
             label = "Two panes",
             glyph = "panes",
             bare = wordless,
+            present = function() return not picker.on() end,
             lit = panes.two,
             on_click = toggle_panes,
         },
@@ -770,7 +795,7 @@ local foot = g.box {
             glyph = "new-tab",
             kind = "dashed",
             bare = brief,
-            present = function() return not tabs.any() end,
+            present = function() return not tabs.any() and not picker.on() end,
             on_click = function() panes.new_tab() end,
         },
     },
@@ -986,6 +1011,13 @@ g.ipc("rizoma", {
     up = function(): string browser.up() return "ok" end,
     stand = function(place: string): string browser.stand(tonumber(place) or 1) return "ok" end,
     activate = function(): string open_chosen() return "ok" end,
+    -- Another program's dialog: its accept button, and its Cancel.
+    accept = function(): string
+        if not g.untracked(picker.on) then return "no dialog" end
+        actions.accept()
+        return "ok"
+    end,
+    cancel = function(): string picker.cancel() return "ok" end,
     set = function(name: string, value: string): string
         local v: any = value
         if value == "true" or value == "false" then v = value == "true" elseif tonumber(value) then v = tonumber(value) end
@@ -1026,14 +1058,90 @@ g.ipc("rizoma", {
     end,
 })
 
+-- ---- Another program's dialog ----------------------------------------------------
+
+-- What its accept button chooses: the files selected (the folders, asked for
+-- folders); with none, the folder stood on is entered, or, asked for a
+-- folder, the one shown is chosen.
+local function chosen_now(): { string }
+    local folders = picker.directory()
+    local list: { string } = {}
+    for _, e in selection.entries(1000) do
+        if (e.dir == true) == folders then table.insert(list, e.path) end
+    end
+    return list
+end
+local function accept()
+    local list = g.untracked(chosen_now)
+    if #list == 0 then
+        if g.untracked(picker.directory) then
+            list = { g.untracked(function() return browser.here.value end) }
+        else
+            local e = g.untracked(browser.selected)
+            if e and e.dir then browser.go(e.path) end
+            return
+        end
+    end
+    picker.choose(list)
+end
+actions.accept = accept
+local function can_accept(): boolean
+    if picker.directory() then return true end
+    if #chosen_now() > 0 then return true end
+    local e = browser.selected()
+    return e ~= nil and e.dir == true
+end
+-- A request: the window ready for it, on its folder, before it is shown.
+picker.begin = function(r: picker.Request)
+    g.batch(function()
+        naming.value = false
+        floating.value = false
+        peeking.value = false
+        browser.say(nil)
+    end)
+    stop_filtering()
+    browser.go(picker.folder_for(r))
+end
+
+local picker_bar = g.box {
+    overlay = true,
+    attach = "corner",
+    present = picker.on,
+    offset_x = function() return area.value.w - E - right_w() - GAP - picker_w() end,
+    offset_y = function() return area.value.h - E - H end,
+    height = H,
+    direction = "row",
+    align = "center",
+    gap = 8,
+    ui.action { id = "picker-cancel", label = "Cancel", on_click = picker.cancel },
+    ui.action {
+        id = "picker-accept",
+        name = "Accept",
+        label = picker.accept_label,
+        kind = "filled",
+        disabled = function() return not can_accept() end,
+        on_click = accept,
+    },
+}
+
 local window = g.window {
-    title = function() return paths.name(browser.here.value) end,
+    title = function()
+        if dialog then return picker.title() end
+        return paths.name(browser.here.value)
+    end,
     app_id = "dev.akusen.rizoma",
-    width = 1100,
-    height = 700,
+    width = if dialog then 960 else 1100,
+    height = if dialog then 620 else 700,
     min = { 420, 320 },
-    on_close = quit,
-    present = function() return desktop.shown.value end,
+    on_close = if dialog then picker.cancel else quit,
+    present = function()
+        if dialog then return picker.on() end
+        return desktop.shown.value
+    end,
+    -- Over the program that asked, read each time it opens.
+    parent = if dialog then function() return picker.parent() end else nil,
+    dialog = dialog,
+    modal = dialog,
     g.capsule {
         grow = 1,
         radius = 0,
@@ -1051,6 +1159,7 @@ local window = g.window {
         tab_row,
         preview_pane,
         foot,
+        picker_bar,
         header,
         outside,
         sidebar.new {
