@@ -172,3 +172,17 @@ parent) is centred on the active monitor.
   `choices`), the second process answering in JSON. The bar gives the foot
   to a question while one is asked. Tested isolated (scratch `inner3.sh`,
   `inner4.sh`).
+- 2026-12-14, step 5. The switch (View → Dialogs, `core/portal.luau`):
+  for Stroma, niri, Hyprland and Umbriel it writes the person's
+  `<desktop>-portals.conf` as the one in force was, with
+  `FileChooser=rizoma;<what served before>` and a `# Rizoma:` line saying
+  what it replaced; a file it wrote whole (the person had none) says so in
+  its first line and goes when switched off. It writes the D-Bus service
+  in `~/.local/share/dbus-1/services` and restarts xdg-desktop-portal.
+  Shown only once `/usr/share/xdg-desktop-portal/portals/rizoma.portal` is
+  there (xdg-desktop-portal reads backends from /usr/share only; the
+  package installs it, `install.sh` prints the sudo line). No `UseIn`: off
+  until switched on. `rizoma --portal-off` undoes it without a window.
+  Bioma's `scripts/launch` sets GTK_USE_PORTAL, GDK_DEBUG=portals and the
+  Qt portal theme (unless the person's own) while Rizoma is the chooser
+  of the session's desktop.

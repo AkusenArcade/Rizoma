@@ -7,6 +7,7 @@
 #   rizoma --service              waits to be asked over D-Bus (FileManager1)
 #   rizoma --portal               the desktop's Open dialog (xdg-desktop-portal)
 #   rizoma --pick                 one dialog, for --portal (RIZOMA_PICK says it)
+#   rizoma --portal-off           programs' dialogs back to what they were
 #
 # Paths or file:// URIs. GENOMA names another genoma to run it with.
 dir="${RIZOMA_DIR:-/usr/share/rizoma}"
@@ -17,6 +18,20 @@ case "$1" in
     --service) mode=service; shift ;;
     --portal) mode=portal; shift; RIZOMA_IPC="${RIZOMA_IPC:-rizoma-portal}" ;;
     --pick) mode=pick; shift ;;
+    --portal-off)
+        # As the switch in Rizoma does (core/portal.luau), without a window.
+        conf="${XDG_CONFIG_HOME:-$HOME/.config}/xdg-desktop-portal"
+        for f in "$conf"/*-portals.conf; do
+            [ -f "$f" ] || continue
+            if [ "$(head -n 1 "$f")" = "# Written by Rizoma: switched off, it goes." ]; then
+                rm -f -- "$f"
+            elif grep -q '^org\.freedesktop\.impl\.portal\.FileChooser=rizoma;' "$f"; then
+                sed -i -e '/^org\.freedesktop\.impl\.portal\.FileChooser=rizoma;/d' -e '/^# Rizoma: none$/d' -e 's/^# Rizoma: before //' "$f"
+            fi
+        done
+        rm -f -- "${XDG_DATA_HOME:-$HOME/.local/share}/dbus-1/services/org.freedesktop.impl.portal.desktop.rizoma.service"
+        systemctl --user try-restart xdg-desktop-portal.service 2>/dev/null
+        exit 0 ;;
 esac
 what=
 for a in "$@"; do

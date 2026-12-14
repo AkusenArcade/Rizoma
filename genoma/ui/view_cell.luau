@@ -4,6 +4,7 @@
 local g = require("@genoma")
 local config = require("core/config")
 local desktop = require("core/desktop")
+local portal = require("core/portal")
 local look = require("ui/look")
 local ui = require("ui/controls")
 local foot_cell = require("ui/foot_cell")
@@ -90,6 +91,12 @@ function M.new(area: () -> { w: number, h: number }): any
             on = desktop.is_default,
             on_toggle = desktop.set_default,
         }, desktop.can_be_default),
+        row("Dialogs", ui.switch {
+            id = "switch-dialogs",
+            name = "Open and save for every program",
+            on = portal.is_chooser,
+            on_toggle = portal.set_chooser,
+        }, portal.can_be_chooser),
     }
 
     return foot_cell.new {

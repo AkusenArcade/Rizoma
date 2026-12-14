@@ -29,3 +29,8 @@ install -Dm644 assets/rizoma.svg "$data/icons/hicolor/scalable/apps/$id.svg"
 update-desktop-database "$data/applications" 2>/dev/null || true
 gtk-update-icon-cache -f -t "$data/icons/hicolor" 2>/dev/null || true
 echo "Installed: $bin/rizoma"
+# The portal reads what its backends are from /usr/share only.
+if [[ ! -f /usr/share/xdg-desktop-portal/portals/rizoma.portal ]]; then
+    echo "For Rizoma as every program's Open and Save dialog, once, as root:"
+    echo "  sudo install -Dm644 $PWD/dist/rizoma.portal /usr/share/xdg-desktop-portal/portals/rizoma.portal"
+fi

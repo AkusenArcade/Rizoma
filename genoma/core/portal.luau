@@ -20,6 +20,8 @@ local CHOOSER = "org.freedesktop.impl.portal.FileChooser"
 local IPC = g.env("RIZOMA_PORTAL_IPC") or "rizoma-portal"
 -- How long it waits, with no dialog, before it ends.
 local IDLE = 300
+-- Its own launcher: what is started for a dialog.
+local self = g.env("RIZOMA_SELF")
 
 -- ---- What the program asked ---------------------------------------------------------
 
@@ -134,7 +136,6 @@ end
 
 -- ---- Another process, for a second dialog at once -----------------------------------
 
-local self = g.env("RIZOMA_SELF")
 local pending: { [string]: (result: picker.Result?) -> () } = {}
 local count = 0
 
@@ -166,6 +167,155 @@ local function elsewhere(r: picker.Request, answer: (result: picker.Result?) -> 
             pending[id] = nil
             if left then left(nil) end
             idle()
+        end,
+    }
+end
+
+-- ---- The switch: Rizoma as every program's dialog ------------------------------------
+
+-- xdg-desktop-portal reads, for each desktop, the first
+-- `<desktop>-portals.conf` it finds, the person's before the system's: the
+-- switch writes the person's, as the one in force was, with Rizoma first
+-- for the file chooser and what served it before after it (taken when
+-- Rizoma cannot start). Each line it changes says what it was, so off
+-- puts it back; a file it wrote whole says so in its first line, and goes.
+-- `rizoma --portal-off` does the same without a window.
+local CONFIG = (g.env("XDG_CONFIG_HOME") or (paths.home .. "/.config")) .. "/xdg-desktop-portal"
+local SERVICES = (g.env("XDG_DATA_HOME") or (paths.home .. "/.local/share")) .. "/dbus-1/services"
+-- The compositors are peers: each has its file.
+local DESKTOPS = { "stroma", "niri", "hyprland", "umbriel" }
+local CHOOSER_LINE = "org.freedesktop.impl.portal.FileChooser="
+local MARK = "# Rizoma: "
+local WRITTEN = "# Written by Rizoma: switched off, it goes."
+
+-- What tells the portal of Rizoma, from the package (root's to put there).
+local described = g.file { path = "/usr/share/xdg-desktop-portal/portals/rizoma.portal" }
+local service = g.file { path = SERVICES .. "/" .. NAME .. ".service" }
+local mine: { [string]: any } = {}
+local systems: { [string]: any } = {}
+for _, d in DESKTOPS do
+    mine[d] = g.file { path = `{CONFIG}/{d}-portals.conf` }
+    systems[d] = g.file { path = `/usr/share/xdg-desktop-portal/{d}-portals.conf` }
+end
+
+local function lines(text: string): { string }
+    local out: { string } = {}
+    for line in string.gmatch(text, "([^\n]*)\n?") do table.insert(out, line) end
+    while #out > 0 and out[#out] == "" do table.remove(out) end
+    return out
+end
+
+-- A portals.conf with Rizoma the file chooser, what served before after it:
+-- `base` the one in force (the person's, else the system's), `whole` when
+-- the person had none, so the file is Rizoma's to take away.
+function M.with_rizoma(base: string?, whole: boolean): string
+    local out: { string } = {}
+    if whole then table.insert(out, WRITTEN) end
+    local all = lines(base or "[preferred]\ndefault=gtk\n")
+    -- What served it: its own line, else the default.
+    local before: string? = nil
+    local default = "gtk"
+    local section = ""
+    for _, line in all do
+        local name = string.match(line, "^%s*%[(.-)%]")
+        if name then section = name end
+        if section == "preferred" then
+            if string.sub(line, 1, #CHOOSER_LINE) == CHOOSER_LINE then before = line end
+            local d = string.match(line, "^default%s*=%s*(.-)%s*$")
+            if d and d ~= "" then default = d end
+        end
+    end
+    local after = if before then string.sub(before, #CHOOSER_LINE + 1) else default
+    local ours = CHOOSER_LINE .. "rizoma;" .. string.gsub(after, "^rizoma;", "")
+    section = ""
+    local placed = false
+    for _, line in all do
+        local name = string.match(line, "^%s*%[(.-)%]")
+        if name then section = name end
+        if line == before then
+            table.insert(out, MARK .. "before " .. line)
+            table.insert(out, ours)
+            placed = true
+        else
+            table.insert(out, line)
+            if name == "preferred" and before == nil then
+                table.insert(out, MARK .. "none")
+                table.insert(out, ours)
+                placed = true
+            end
+        end
+    end
+    if not placed then
+        table.insert(out, "[preferred]")
+        table.insert(out, MARK .. "none")
+        table.insert(out, ours)
+    end
+    return table.concat(out, "\n") .. "\n"
+end
+
+-- The same file as it was: nil, a file Rizoma wrote whole, gone.
+function M.without_rizoma(text: string): string?
+    local all = lines(text)
+    if all[1] == WRITTEN then return nil end
+    local out: { string } = {}
+    for _, line in all do
+        if string.sub(line, 1, #CHOOSER_LINE + 7) == CHOOSER_LINE .. "rizoma;" or line == MARK .. "none" then continue end
+        local was = string.match(line, "^# Rizoma: before (.*)$")
+        table.insert(out, was or line)
+    end
+    return table.concat(out, "\n") .. "\n"
+end
+
+local function chosen_in(text: string?): boolean
+    return text ~= nil and string.find(text, "\n" .. CHOOSER_LINE .. "rizoma;", 1, true) ~= nil
+end
+
+-- Whether it can be: the package told the portal of it, and it has its own
+-- launcher to be started by.
+function M.can_be_chooser(): boolean return self ~= nil and described.text ~= nil end
+-- In force in the session's desktop, or, outside the four, in any.
+function M.is_chooser(): boolean
+    local here = string.lower(g.env("XDG_CURRENT_DESKTOP") or "")
+    for _, d in DESKTOPS do
+        if string.find(here, d, 1, true) then return chosen_in(mine[d].text) end
+    end
+    for _, d in DESKTOPS do
+        if chosen_in(mine[d].text) then return true end
+    end
+    return false
+end
+
+-- The portal reads its files when it starts.
+local function portal_again()
+    g.process { command = { "systemctl", "--user", "try-restart", "xdg-desktop-portal.service" } }
+end
+
+function M.set_chooser(on: boolean)
+    if on and not g.untracked(M.can_be_chooser) then return end
+    g.process {
+        command = { "mkdir", "-p", CONFIG, SERVICES },
+        on_exit = function()
+            local gone: { string } = {}
+            for _, d in DESKTOPS do
+                local text = g.untracked(function() return mine[d].text end)
+                if on then
+                    if not chosen_in(text) then
+                        mine[d]:write(M.with_rizoma(text or g.untracked(function() return systems[d].text end), text == nil))
+                    end
+                elseif chosen_in(text) then
+                    local back = M.without_rizoma(text :: string)
+                    if back then mine[d]:write(back) else table.insert(gone, `{CONFIG}/{d}-portals.conf`) end
+                end
+            end
+            if on then
+                service:write(`[D-BUS Service]\nName={NAME}\nExec={self} --portal\n`)
+            else
+                table.insert(gone, SERVICES .. "/" .. NAME .. ".service")
+            end
+            g.process {
+                command = { "rm", "-f", "--", table.unpack(gone) },
+                on_exit = portal_again,
+            }
         end,
     }
 end

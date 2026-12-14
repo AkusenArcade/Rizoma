@@ -10,6 +10,7 @@ license=('MIT')
 # come from theirs.
 depends=('genoma>=0.1.28' 'hicolor-icon-theme' 'shared-mime-info')
 optdepends=('udisks2: drives mounted and ejected'
+            'xdg-desktop-portal: the Open and Save dialogs of other programs'
             'bubblewrap: other programs'"'"' thumbnailers, sandboxed'
             'ffmpegthumbnailer: thumbnails of videos'
             'poppler-glib: thumbnails of PDFs'
@@ -25,5 +26,9 @@ package() {
   install -Dm755 rizoma                       "$pkgdir/usr/bin/rizoma"
   install -Dm644 dev.akusen.rizoma.desktop    "$pkgdir/usr/share/applications/dev.akusen.rizoma.desktop"
   install -Dm644 assets/rizoma.svg            "$pkgdir/usr/share/icons/hicolor/scalable/apps/dev.akusen.rizoma.svg"
+  # Every program's Open and Save dialog, once switched on in Rizoma.
+  install -Dm644 dist/rizoma.portal           "$pkgdir/usr/share/xdg-desktop-portal/portals/rizoma.portal"
+  install -Dm644 dist/org.freedesktop.impl.portal.desktop.rizoma.service \
+                                              "$pkgdir/usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.rizoma.service"
   install -Dm644 LICENSE                      "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }
