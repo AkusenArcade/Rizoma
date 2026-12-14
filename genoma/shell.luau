@@ -592,21 +592,33 @@ end
 local function right_w(): number return if jobs_cell.there.value then H * 2 + 8 else H end
 -- A question needs the room its answers take.
 local function asking(): boolean return browser.notice.value ~= nil and browser.notice.value.act ~= nil and not browser.notice.value.passing end
+-- Another program's dialog: what it adds at the right: the filter, the
+-- choices, the name, CANCEL and the accept button.
+-- What is saved is called, in the dialog's bar.
+local NAME_W = 220
+local function picker_w(): number
+    if not picker.on() or asking() then return 0 end
+    local function w(label: string): number return math.ceil(foot_field.word(string.upper(label))) + 28 + 8 end
+    local sum = w("Cancel") + w(picker.accept_label()) - 8
+    local filters = picker.filters()
+    if #filters > 1 then
+        local f = filters[picker.filter.value or 0]
+        sum += w(if f then f.name else "")
+    end
+    if #picker.choices() > 0 then sum += w("Options") end
+    if picker.saving() then sum += NAME_W + 8 end
+    return sum
+end
 local function wordless(): boolean
-    return width() < (if asking() then 1000 else 700) + (if browser.filtering.value then COLOURS + 60 else 0)
+    return width() < (if asking() then 1000 else 700) + (if browser.filtering.value then COLOURS + 60 else 0) + math.max(0, picker_w() - 200)
 end
 -- The ones that make something new lose their words first.
 local function brief(): boolean
-    return width() < (if asking() then 1300 else 1000) + (if browser.filtering.value then COLOURS + 60 else 0)
+    return width() < (if asking() then 1300 else 1000) + (if browser.filtering.value then COLOURS + 60 else 0) + math.max(0, picker_w() - 200)
 end
 local function button_w(label: string, new: boolean?): number return foot_field.width(label, if new then brief() else wordless()) end
 local function field_w(): number
     return math.min(FIELD, math.max(120, width() - right_w() - GAP * 2 - (look.action_height + 8) * 4))
-end
--- Another program's dialog: its CANCEL and accept buttons, at the right.
-local function picker_w(): number
-    local function w(label: string): number return math.ceil(foot_field.word(string.upper(label))) + 28 end
-    return w("Cancel") + 8 + w(picker.accept_label())
 end
 local function foot_room(): number
     local used = (if browser.filtering.value then field_w() else button_w("Filter")) + 8 + (if colours_shown() then COLOURS + 8 else 0) + button_w("Preview") + 8
@@ -614,7 +626,7 @@ local function foot_room(): number
         + (if browser.in_trash() then button_w("Put back") + 8 + button_w("Empty")
             elseif naming.value then field_w() else button_w("New folder", true))
         + (if tabs.any() or picker.on() then 0 else 8 + button_w("New tab", true)) + GAP
-        + (if picker.on() then picker_w() + GAP else 0)
+        + (if picker_w() > 0 then picker_w() + GAP else 0)
     return math.max(120, width() - right_w() - GAP - used)
 end
 
@@ -1018,6 +1030,35 @@ g.ipc("rizoma", {
         return "ok"
     end,
     cancel = function(): string picker.cancel() return "ok" end,
+    -- The dialog's filter, by its place; one of its choices.
+    kind = function(n: string): string
+        local i = tonumber(n)
+        if i == nil or g.untracked(picker.filters)[i] == nil then return "no such filter" end
+        picker.filter.value = i
+        return "ok"
+    end,
+    option = function(id: string, value: string): string
+        picker.choose_option(id, value)
+        return "ok"
+    end,
+    -- What is asked answered yes.
+    yes = function(): string
+        local n = g.untracked(function() return browser.notice.value end)
+        if n == nil or n.act == nil then return "nothing asked" end
+        n.act()
+        return "ok"
+    end,
+    -- The names shown, in order.
+    listed = function(): string
+        return g.untracked(function()
+            local out: { string } = {}
+            for i = 1, browser.dir.count do
+                local e = browser.dir:at(i)
+                if e then table.insert(out, e.name) end
+            end
+            return table.concat(out, " ")
+        end)
+    end,
     set = function(name: string, value: string): string
         local v: any = value
         if value == "true" or value == "false" then v = value == "true" elseif tonumber(value) then v = tonumber(value) end
@@ -1060,6 +1101,11 @@ g.ipc("rizoma", {
 
 -- ---- Another program's dialog ----------------------------------------------------
 
+local function inside(name: string): string
+    local here = g.untracked(function() return browser.here.value end)
+    return if here == "/" then "/" .. name else here .. "/" .. name
+end
+
 -- What its accept button chooses: the files selected (the folders, asked for
 -- folders); with none, the folder stood on is entered, or, asked for a
 -- folder, the one shown is chosen.
@@ -1071,8 +1117,77 @@ local function chosen_now(): { string }
     end
     return list
 end
+
+-- Asked before what is there is written over.
+local function replacing(names: { string }, go: () -> ())
+    local left = #names
+    local there: { string } = {}
+    if left == 0 then go() return end
+    for _, name in names do
+        files:facts(inside(name), function(facts: any)
+            if facts then table.insert(there, name) end
+            left -= 1
+            if left > 0 then return end
+            if #there == 0 then go() return end
+            browser.say {
+                text = if #there == 1 then `{there[1]} is already here. Replace it?` else `{#there} of the files are already here. Replace them?`,
+                label = "Replace",
+                act = function()
+                    browser.say(nil)
+                    go()
+                end,
+            }
+        end)
+    end
+end
+
+-- Saving: what the name says, here; a folder of that name is gone into.
+local function save()
+    local name = g.untracked(function() return picker.name.value end)
+    name = string.match(name, "^%s*(.-)%s*$") or ""
+    if name == "" or g.untracked(browser.in_trash) then return end
+    local wrong = files:check_name(name)
+    if wrong then
+        browser.say { text = wrong }
+        return
+    end
+    local path = inside(name)
+    local e = g.untracked(function()
+        local i = browser.dir:index(path)
+        return if i then browser.dir:at(i) else nil
+    end)
+    if e and e.dir then
+        picker.name.value = ""
+        browser.go(path)
+        return
+    end
+    replacing({ name }, function() picker.choose({ path }) end)
+end
+
 local function accept()
+    -- What is asked first: Return in the name answers it.
+    if g.untracked(asking) then
+        local n = g.untracked(function() return browser.notice.value end)
+        if n and n.act then n.act() end
+        return
+    end
+    if g.untracked(browser.in_trash) then return end
+    local kind = g.untracked(picker.kind)
+    if kind == "save" then
+        save()
+        return
+    end
     local list = g.untracked(chosen_now)
+    if kind == "save_files" then
+        local folder = list[1] or g.untracked(function() return browser.here.value end)
+        local r = g.untracked(function() return picker.request.value end)
+        if r == nil then return end
+        if list[1] then browser.go(folder) end
+        g.after(0, function()
+            replacing(r.files, function() picker.choose({ folder }) end)
+        end)
+        return
+    end
     if #list == 0 then
         if g.untracked(picker.directory) then
             list = { g.untracked(function() return browser.here.value end) }
@@ -1086,11 +1201,30 @@ local function accept()
 end
 actions.accept = accept
 local function can_accept(): boolean
+    if browser.in_trash() then return false end
+    if picker.saving() then return string.match(picker.name.value, "%S") ~= nil end
     if picker.directory() then return true end
     if #chosen_now() > 0 then return true end
     local e = browser.selected()
     return e ~= nil and e.dir == true
 end
+
+-- Saving, a file opened or stood on gives its name to what is saved.
+picker.open_file = function(path: string)
+    if g.untracked(picker.saving) then
+        picker.name.value = paths.name(path)
+        save()
+    elseif not g.untracked(picker.directory) then
+        picker.choose({ path })
+    end
+end
+g.watch(function()
+    local e = if picker.saving() then browser.selected() else nil
+    return if e and not e.dir then e.path else ""
+end, function(path: string)
+    if path ~= "" then picker.name.value = paths.name(path) end
+end)
+
 -- A request: the window ready for it, on its folder, before it is shown.
 picker.begin = function(r: picker.Request)
     g.batch(function()
@@ -1100,19 +1234,110 @@ picker.begin = function(r: picker.Request)
         browser.say(nil)
     end)
     stop_filtering()
+    selection.clear()
+    browser.cursor.value = nil
     browser.go(picker.folder_for(r))
 end
+
+-- The filter: its name, and the menu of the others.
+local function filter_name(): string
+    local f = picker.filters()[picker.filter.value or 0]
+    return if f then f.name else ""
+end
+local function pick_filter()
+    local x, y = g.pressed_at()
+    local items: { any } = {}
+    for i, f in g.untracked(picker.filters) do
+        table.insert(items, {
+            text = f.name,
+            chosen = i == g.untracked(function() return picker.filter.value end),
+            act = function() picker.filter.value = i end,
+        })
+    end
+    menu.open(items, x, y)
+end
+
+-- The program's choices, in a menu: a yes or no marked when yes, a list
+-- opening its options in place.
+local function pick_options()
+    local x, y = g.pressed_at()
+    local now = g.untracked(function() return picker.chosen.value end)
+    local items: { any } = {}
+    for _, c in g.untracked(picker.choices) do
+        if #c.options == 0 then
+            local on = now[c.id] == "true"
+            table.insert(items, { text = c.label, chosen = on, act = function() picker.choose_option(c.id, if on then "false" else "true") end })
+        else
+            local more: { any } = {}
+            for _, o in c.options do
+                table.insert(more, { text = o.label, chosen = o.id == now[c.id], act = function() picker.choose_option(c.id, o.id) end })
+            end
+            table.insert(items, { text = g.untracked(function() return picker.choice_label(c) end), more = more })
+        end
+    end
+    menu.open(items, x, y)
+end
+
+-- What is saved is called: a field, the keys its while nothing else has them.
+local name_field = g.capsule {
+    id = "picker-name",
+    present = picker.saving,
+    width = NAME_W,
+    height = H,
+    radius = look.round(H / 2),
+    padding_x = 16,
+    direction = "row",
+    align = "center",
+    fill = look.glass,
+    rim_top = look.primary,
+    rim_bottom = look.primary,
+    on_press = function() end,
+    on_click = function() end,
+    g.field {
+        id = "picker-name-field",
+        width = NAME_W - 32,
+        size = look.font_label,
+        font = look.expressive,
+        color = look.text,
+        caret_color = look.primary,
+        selection_color = look.chosen,
+        placeholder = "Its name",
+        select = "stem",
+        focused = function()
+            return picker.saving() and not browser.filtering.value and not naming.value and not path_bar.editing.value
+                and operations.renaming.value == nil and sidebar.naming.value == nil and not menu.is_open()
+        end,
+        text = function() return picker.name.value end,
+        on_change = function(text: string) picker.name.value = text end,
+        on_submit = accept,
+    },
+}
 
 local picker_bar = g.box {
     overlay = true,
     attach = "corner",
-    present = picker.on,
+    -- A question asked has the foot, with its own answers.
+    present = function() return picker.on() and not asking() end,
     offset_x = function() return area.value.w - E - right_w() - GAP - picker_w() end,
     offset_y = function() return area.value.h - E - H end,
     height = H,
     direction = "row",
     align = "center",
     gap = 8,
+    ui.action {
+        id = "picker-filter",
+        name = "Kind of file",
+        present = function() return #picker.filters() > 1 end,
+        label = filter_name,
+        on_click = pick_filter,
+    },
+    ui.action {
+        id = "picker-options",
+        label = "Options",
+        present = function() return #picker.choices() > 0 end,
+        on_click = pick_options,
+    },
+    name_field,
     ui.action { id = "picker-cancel", label = "Cancel", on_click = picker.cancel },
     ui.action {
         id = "picker-accept",
@@ -1130,7 +1355,7 @@ local window = g.window {
         return paths.name(browser.here.value)
     end,
     app_id = "dev.akusen.rizoma",
-    width = if dialog then 960 else 1100,
+    width = if dialog then 1040 else 1100,
     height = if dialog then 620 else 700,
     min = { 420, 320 },
     on_close = if dialog then picker.cancel else quit,

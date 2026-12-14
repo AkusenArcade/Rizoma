@@ -19,6 +19,8 @@ export type Item = {
     icon: string?,
     -- What it opens, in place.
     more: { Item }?,
+    -- The one of a few that is now (a dot of the primary).
+    chosen: boolean?,
     -- Instead of words, the colours: the one that is, and what picks one.
     colours: { chosen: string?, pick: (key: string?) -> () }?,
 }
@@ -169,6 +171,7 @@ local width = g.computed(function(): number
         if it.colours then return end
         local need = wide(it.text) + PAD * 2 + 24 + (if inner then 12 else 0) + (if it.icon then 26 else 0) + (if it.more then 28 else 0)
         if it.keys then need += 24 + g.text_width { text = it.keys, font = look.technical(), size = look.font_meta } end
+        if it.chosen then need += 18 end
         w = math.max(w, math.ceil(need))
     end
     if s then
@@ -276,6 +279,13 @@ local function row(line: () -> Line, _: any): any
             color = look.text_faint,
             font = look.technical,
             size = look.font_meta,
+        },
+        g.box {
+            present = function() return item().chosen == true end,
+            width = 6,
+            height = 6,
+            radius = 3,
+            fill = look.primary,
         },
         g.box {
             present = function() return item().more ~= nil end,

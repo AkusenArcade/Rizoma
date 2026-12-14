@@ -107,7 +107,7 @@ function M.open(e: any)
     -- Another program's dialog: a file opened is the one chosen; asked for
     -- folders, a file is nothing.
     if g.untracked(picker.on) then
-        if not g.untracked(picker.directory) then picker.choose({ e.path }) end
+        picker.open_file(e.path)
         return
     end
     if M.extracts(e) then return end

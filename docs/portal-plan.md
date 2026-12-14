@@ -162,3 +162,13 @@ parent) is centred on the active monitor.
   once (the second in `--pick`, a folder chosen), double-click, a parent
   handle from two exported windows in turn. `multiple` and `directory`
   already pass through; step 4 is `SaveFile`, filters and choices.
+- 2026-12-14, step 4 done. Genoma: `g.directory { kinds }` (globs and MIME
+  types; folders always). Rizoma: `SaveFile` (a name field, a folder of
+  that name entered, "Replace it?" before a file is written over, a file
+  clicked gives its name), `SaveFiles` (a folder, each of the program's
+  files in it, asked before any is replaced), filters (a button with the
+  filter's name, its menu; the one chosen answered as `current_filter`),
+  choices (an OPTIONS menu, lists in place, yes-or-no marked; answered as
+  `choices`), the second process answering in JSON. The bar gives the foot
+  to a question while one is asked. Tested isolated (scratch `inner3.sh`,
+  `inner4.sh`).

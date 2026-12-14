@@ -8,6 +8,7 @@ local colours = require("core/colours")
 local config = require("core/config")
 local notice = require("core/notice")
 local paths = require("core/paths")
+local picker = require("core/picker")
 local selecting = require("core/selecting")
 
 local M = {}
@@ -77,6 +78,8 @@ local function made(start: string): Pane
         attribute = colours.ATTRIBUTE,
         known = colours.known,
         only = function() return M.only.value end,
+        -- Another program's dialog: only the kinds its filter shows.
+        kinds = function() return picker.kinds() end,
     }
     local thrown = bin.new { filter = function() return M.filter.value end }
 
