@@ -148,7 +148,7 @@ local function open_chosen()
     if g.untracked(picker.on) and g.untracked(selection.count) > 1 then
         local chosen: { string } = {}
         local folders = g.untracked(picker.directory)
-        for _, e in g.untracked(function() return selection.entries(1000) end) do
+        for _, e in g.untracked(function() return selection.entries() end) do
             if (e.dir == true) == folders then table.insert(chosen, e.path) end
         end
         picker.choose(chosen)
@@ -159,7 +159,7 @@ local function open_chosen()
         return
     end
     if g.untracked(selection.count) > 1 then
-        browser.open_all(g.untracked(function() return selection.entries(1000) end))
+        browser.open_all(g.untracked(function() return selection.entries() end))
         return
     end
     local e = g.untracked(browser.selected)
@@ -1112,7 +1112,7 @@ end
 local function chosen_now(): { string }
     local folders = picker.directory()
     local list: { string } = {}
-    for _, e in selection.entries(1000) do
+    for _, e in selection.entries() do
         if (e.dir == true) == folders then table.insert(list, e.path) end
     end
     return list

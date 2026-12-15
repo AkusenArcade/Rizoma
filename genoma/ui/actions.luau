@@ -52,12 +52,15 @@ end
 -- The colour they all have, or nil.
 local function common(list: { string }): string?
     local out: string? = nil
-    for k, e in g.untracked(function() return selection.entries(200) end) do
-        local c = colours.of(e)
-        if k > 1 and c ~= out then return nil end
-        out = c
-    end
-    return if #list > 0 then out else nil
+    local first = true
+    local one = g.untracked(function()
+        return selection.every(function(e: any): boolean
+            local c = colours.of(e)
+            if first then out, first = c, false end
+            return c == out
+        end)
+    end)
+    return if one and #list > 0 then out else nil
 end
 
 local function thrown(e: any, list: { string }): { menu.Item | string }
@@ -79,7 +82,7 @@ function M.on_entry(e: any, by_key: boolean?)
     local items: { menu.Item | string } = {}
     local function add(it: menu.Item | string) table.insert(items, it) end
     if #list > 1 then
-        add { text = `Open {#list}`, keys = "Enter", act = function() browser.open_all(selection.entries(1000)) end }
+        add { text = `Open {#list}`, keys = "Enter", act = function() browser.open_all(selection.entries()) end }
     else
         add { text = "Open", keys = "Enter", off = e.broken, act = function() browser.open(e) end }
         if not e.dir and not e.broken then
@@ -104,20 +107,13 @@ function M.on_entry(e: any, by_key: boolean?)
     add { text = "Open in the terminal", keys = "F4", act = function() browser.terminal(folder) end }
     -- Archives, as Nautilus has them: extracted beside themselves or where
     -- chosen; anything made into one.
-    local entries = if #list > 1 then g.untracked(function() return selection.entries(1000) end) else { e }
-    local all_archives = #entries > 0
-    for _, it in entries do
-        if not archives.is(it) then
-            all_archives = false
-            break
-        end
-    end
+    local all_archives = if #list > 1 then g.untracked(function() return selection.every(archives.is) end) else archives.is(e)
     add "-"
     if all_archives then
         add { text = "Extract here", act = function() archives.extract(list) end }
         add { text = "Extract to…", act = function() archives.extract_to(list) end }
     end
-    add { text = "Compress…", act = function() M.compress(entries) end }
+    add { text = "Compress…", act = function() M.compress(if #list > 1 then g.untracked(function() return selection.entries() end) else { e }) end }
     add "-"
     add { text = "Cut", keys = "Ctrl X", act = function() exchange.cut(list) end }
     add { text = "Copy", keys = "Ctrl C", act = function() exchange.copy(list) end }

@@ -101,16 +101,30 @@ function S.new(pane: any): any
     end
     function M.list(): { string } return untracked(in_order) end
 
-    -- Their entries, as many as `most`.
-    function M.entries(most: number): { any }
+    -- Their entries: all of them, or as many as `most` where only a few
+    -- are drawn.
+    function M.entries(most: number?): { any }
+        local s = selected.value
         local out = {}
-        for _, p in in_order() do
-            if #out >= most then break end
-            local i = pane.dir:index(p)
-            local e = if i then pane.dir:at(i) else nil
+        if s.count == 0 then return out end
+        local last = math.min(most or s.count, s.count)
+        for i, p in pane.dir:paths() do
+            if #out >= last then break end
+            local e = if s.paths[p] then pane.dir:at(i) else nil
             if e then table.insert(out, e) end
         end
         return out
+    end
+
+    -- Whether `test` holds for every one of them: stops at the first it does
+    -- not hold for.
+    function M.every(test: (any) -> boolean): boolean
+        local s = selected.value
+        for i, p in pane.dir:paths() do
+            local e = if s.paths[p] then pane.dir:at(i) else nil
+            if e and not test(e) then return false end
+        end
+        return s.count > 0
     end
 
     -- What they come to: how many folders, how many files and their bytes.

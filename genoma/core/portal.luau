@@ -137,6 +137,8 @@ end
 -- ---- Another process, for a second dialog at once -----------------------------------
 
 local pending: { [string]: (result: picker.Result?) -> () } = {}
+-- The paths a dialog of its own has said so far.
+local told: { [string]: { string } } = {}
 local count = 0
 
 local function elsewhere(r: picker.Request, answer: (result: picker.Result?) -> ())
@@ -164,7 +166,7 @@ local function elsewhere(r: picker.Request, answer: (result: picker.Result?) -> 
         on_exit = function()
             others -= 1
             local left = pending[id]
-            pending[id] = nil
+            pending[id], told[id] = nil, nil
             if left then left(nil) end
             idle()
         end,
@@ -410,11 +412,22 @@ if desktop.mode == "portal" then
     }
     -- The answers of the processes started for a second dialog, as JSON.
     g.ipc("portal", {
+        -- Its paths, some at a time: an argument has a length, and a
+        -- selection has not. Then `answer`, with the rest.
+        more = function(id: string, ...: string): string
+            if pending[id] == nil then return "unknown" end
+            local ok, list = pcall(g.parse_json, table.concat({ ... }, " "))
+            if not ok or type(list) ~= "table" then return "not a list" end
+            told[id] = told[id] or {}
+            for _, p in list do table.insert(told[id], p) end
+            return "ok"
+        end,
         answer = function(id: string, ...: string): string
-            local answer = pending[id]
-            pending[id] = nil
+            local answer, before = pending[id], told[id]
+            pending[id], told[id] = nil, nil
             if answer == nil then return "unknown" end
             local ok, result = pcall(g.parse_json, table.concat({ ... }, " "))
+            if ok and type(result) == "table" and before then result.paths = before end
             answer(if ok and type(result) == "table" and type(result.paths) == "table" then result else nil)
             return "ok"
         end,
@@ -442,11 +455,32 @@ elseif desktop.mode == "pick" then
         local r = request :: picker.Request
         r.answer = function(result: picker.Result?)
             local bin = g.env("RIZOMA_GENOMA")
-            g.process {
-                command = { if bin and bin ~= "" then bin else "genoma", "ipc", "portal", "answer", id, g.to_json(result or {}) },
-                env = { GENOMA_IPC = g.env("RIZOMA_PORTAL_IPC") or "rizoma-portal" },
-                on_exit = function() g.quit() end,
-            }
+            local function tell(verb: string, what: any, after: () -> ())
+                g.process {
+                    command = { if bin and bin ~= "" then bin else "genoma", "ipc", "portal", verb, id, g.to_json(what) },
+                    env = { GENOMA_IPC = g.env("RIZOMA_PORTAL_IPC") or "rizoma-portal" },
+                    on_exit = after,
+                }
+            end
+            local AT_ONCE = 200
+            local list = if result then result.paths else {}
+            if #list <= AT_ONCE then
+                tell("answer", result or {}, g.quit)
+                return
+            end
+            local said = 0
+            local function go()
+                if said >= #list then
+                    local rest = table.clone(result) :: any
+                    rest.paths = {}
+                    tell("answer", rest, g.quit)
+                    return
+                end
+                local some = table.move(list, said + 1, math.min(said + AT_ONCE, #list), 1, {})
+                said += #some
+                tell("more", some, go)
+            end
+            go()
         end
         g.after(0, function() picker.ask(r) end)
     else
