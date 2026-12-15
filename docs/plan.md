@@ -64,7 +64,9 @@ Principles carried over from Bioma, where they make sense in an app:
   colour is kept is to be decided (below).
 
 **Later:** batch rename, archives (open as folders, compress),
-undo of the last operation, network places through gvfs mounts, the
+undo of the last operation, network places through gvfs mounts (built
+2026-12-15: SMB and SFTP, the address typed; finding the machines of the
+network is left), the
 `xdg-desktop-portal` FileChooser backend (every app's Open dialog drawn by
 Rizoma).
 
@@ -82,6 +84,7 @@ Rizoma).
 | Clipboard with types | `clipboard:set(types, path)` |
 | Launch an app with files | `apps:launch(id, action, files, token)` |
 | Drives, mounts, free space | the `drives` service (udisks2) |
+| Folders on other machines | the `shares` service (gvfs) |
 | Icons | icon theme lookup (`g.icon`, `g.icon_path`) |
 | Pictures | `g.image` (also animated GIF/WebP/PNG) |
 | Fields, menus, dialogs, tabs, tooltips | the kit |

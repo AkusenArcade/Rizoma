@@ -6,6 +6,7 @@ local browser = require("core/browser")
 local panes = require("core/panes")
 local paths = require("core/paths")
 local drives = require("core/drives")
+local network = require("core/network")
 local places = require("core/places")
 local exchange = require("core/exchange")
 local actions = require("ui/actions")
@@ -50,6 +51,8 @@ local function row(place: () -> any): any
     local bookmark = g.untracked(place).group == "bookmark"
     local function welcome(): boolean return exchange.welcome("place", place().path) end
     local function here(): boolean
+        -- Another machine's folder is not this computer's.
+        if paths.root(browser.here.value) then return false end
         local p = places.of(browser.here.value)
         return p ~= nil and p.path == place().path
     end
@@ -179,7 +182,10 @@ local function slice(used: number): string
     table.insert(out, "Z")
     return table.concat(out, " ")
 end
-local function drive(v: () -> drives.Volume): any
+local function drive(v: () -> any): any
+    -- Another machine's folder answers to core/network.
+    local far = g.untracked(v).network == true
+    local does: any = if far then network else drives
     local over, over_eject = g.signal(false), g.signal(false)
     local function mounted(): boolean return v().mount ~= nil end
     local function here(): boolean
@@ -197,8 +203,10 @@ local function drive(v: () -> drives.Volume): any
     local function ejects(): boolean return mounted() and not v().fixed and v().busy == "" end
     local function said(): string
         local it = v()
+        if far and it.question then return "waits for an answer" end
         if it.busy ~= "" then return it.busy end
         if it.writing then return "writing" end
+        if far and it.mount == nil then return if it.why ~= "" then it.why else "not connected" end
         return if it.used then `{math.round(it.used * 100)}% used` else ""
     end
     -- What is left of the row once the icon, the pie and the eject are in.
@@ -226,15 +234,15 @@ local function drive(v: () -> drives.Volume): any
         on_press = function() end,
         on_click = function(button: number)
             local it = g.untracked(v)
-            if button == 274 then drives.open(it.device, true)
-            elseif button == 272 then drives.open(it.device)
+            if button == 274 then does.open(it.device, true)
+            elseif button == 272 then does.open(it.device)
             elseif button == 273 then actions.on_drive(it)
             end
         end,
         g.icon {
             width = ICON,
             height = ICON,
-            icon = if g.untracked(v).fixed then "icons/computer" else "icons/drive",
+            icon = if far then "icons/network" elseif g.untracked(v).fixed then "icons/computer" else "icons/drive",
             color = ink,
             opacity = function() return if mounted() then 1 else 0.7 end,
         },
@@ -273,7 +281,7 @@ local function drive(v: () -> drives.Volume): any
         g.box {
             id = "eject",
             role = "button",
-            name = "Eject",
+            name = if far then "Disconnect" else "Eject",
             present = ejects,
             width = EJECT,
             height = EJECT,
@@ -281,7 +289,7 @@ local function drive(v: () -> drives.Volume): any
             justify = "center",
             on_hover = function(on: boolean) over_eject.value = on end,
             on_press = function() end,
-            on_click = function(button: number) if button == 272 then drives.eject(g.untracked(v).id) end end,
+            on_click = function(button: number) if button == 272 then does.eject(g.untracked(v).id) end end,
             ui.glyph("eject", 16, function() return false end, function() return if over_eject.value then look.text() else look.text_faint() end),
         },
         -- The pie: a thread round it, and the part used filled from the top,
@@ -295,6 +303,41 @@ local function drive(v: () -> drives.Volume): any
             parts = { slice = { d = function() return slice(v().used or 0) end, transition = { d = "ui_change" } } },
         },
     }, "place", function() return v().mount end, function(path: string) browser.go(path) end))
+end
+
+-- What adds another machine's folder.
+local function adding(): any
+    local over = g.signal(false)
+    local function ink(): string return if over.value then look.text() else look.text_faint() end
+    return g.capsule {
+        id = "add-network",
+        role = "button",
+        name = "Add a network drive",
+        present = network.can,
+        height = ROW,
+        padding_x = 12,
+        gap = 12,
+        direction = "row",
+        align = "center",
+        justify = "start",
+        radius = row_radius,
+        fill = function() return if over.value then look.hovered() else look.CLEAR end,
+        rim_top = look.CLEAR,
+        rim_bottom = look.CLEAR,
+        transition = { fill = "ui_change" },
+        on_hover = function(on: boolean) over.value = on end,
+        on_press = function() end,
+        on_click = function(button: number) if button == 272 then network.ask {} end end,
+        g.box { width = ICON, direction = "row", justify = "center", ui.glyph("plus", 16, function() return false end, ink) },
+        g.text {
+            text = "Network drive",
+            color = ink,
+            font = look.technical,
+            size = look.font_menu,
+            weight = 500,
+            tracking = 0.02,
+        },
+    }
 end
 
 -- A rule between two groups.
@@ -429,7 +472,7 @@ function M.new(t: { [string]: any }): any
                 group("bookmark"),
                 group("computer"),
                 g.box {
-                    present = function() return #drives.list.value > 0 end,
+                    present = function() return network.can or #drives.list.value > 0 end,
                     direction = "column",
                     align = "stretch",
                     gap = 8,
@@ -438,10 +481,16 @@ function M.new(t: { [string]: any }): any
                         direction = "column",
                         align = "stretch",
                         gap = 2,
-                        items = function() return drives.list.value end,
+                        items = function(): { any }
+                            local out: { any } = {}
+                            for _, v in drives.list.value do table.insert(out, v) end
+                            for _, v in network.list.value do table.insert(out, v) end
+                            return out
+                        end,
                         key = function(v) return v.device end,
                         row = drive,
                     },
+                    adding(),
                 },
             },
         },

@@ -29,4 +29,5 @@ Save dialog (through xdg-desktop-portal); under Bioma that comes on by itself
 at login (`rizoma --portal-auto`) until you switch it off, which is
 remembered. `rizoma --portal-off` switches it off from a terminal.
 
-It needs Genoma 0.1.33 or later.
+It needs Genoma 0.1.36 or later. Folders on other machines (Windows shares,
+SFTP) need `gvfs`, and `gvfs-smb` for the Windows ones.

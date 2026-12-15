@@ -9,6 +9,7 @@ local browser = require("core/browser")
 local colours = require("core/colours")
 local exchange = require("core/exchange")
 local format = require("core/format")
+local network = require("core/network")
 local panes = require("core/panes")
 local paths = require("core/paths")
 local selection = require("core/selection")
@@ -154,6 +155,13 @@ end
 
 function M.throw(list: { string })
     if #list == 0 or g.untracked(browser.in_trash) then return end
+    -- Another machine's folder has no trash: for good, and asked.
+    for _, p in list do
+        if network.holds(p) then
+            M.delete(list)
+            return
+        end
+    end
     leave(list)
     files:trash(list, function(r: any)
         look_again()

@@ -5,10 +5,12 @@ pkgbase = rizoma
 	url = https://github.com/AkusenArcade/Rizoma
 	arch = any
 	license = MIT
-	depends = genoma>=0.1.33
+	depends = genoma>=0.1.36
 	depends = hicolor-icon-theme
 	depends = shared-mime-info
 	optdepends = udisks2: drives mounted and ejected
+	optdepends = gvfs: folders on other machines over SFTP
+	optdepends = gvfs-smb: Windows and NAS shares
 	optdepends = xdg-desktop-portal: the Open and Save dialogs of other programs
 	optdepends = bubblewrap: other programs' thumbnailers, sandboxed
 	optdepends = ffmpegthumbnailer: thumbnails of videos

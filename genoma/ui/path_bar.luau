@@ -7,6 +7,7 @@
 local g = require("@genoma")
 local browser = require("core/browser")
 local completion = require("core/completion")
+local network = require("core/network")
 local exchange = require("core/exchange")
 local panes = require("core/panes")
 local actions = require("ui/actions")
@@ -290,6 +291,10 @@ local function submit(text: string)
     end
     local path = string.match(text, "^%s*(.-)%s*$") or ""
     if path == "" then return end
+    if network.is_address(path) then
+        network.visit(path)
+        return
+    end
     if string.sub(path, 1, 1) ~= "/" and string.sub(path, 1, 1) ~= "~" then
         path = g.untracked(function() return browser.here.value end) .. "/" .. path
     end

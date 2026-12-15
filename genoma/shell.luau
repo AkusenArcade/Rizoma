@@ -38,6 +38,8 @@ local places = require("core/places")
 local preview = require("ui/preview")
 local properties = require("ui/properties")
 local compress_cell = require("ui/compress_cell")
+local network = require("core/network")
+local network_cell = require("ui/network_cell")
 local archives = require("core/archives")
 local view_cell = require("ui/view_cell")
 local picker = require("core/picker")
@@ -266,6 +268,13 @@ local function escape()
     end
 end
 
+-- The folder read again: another machine tells nobody when one changes.
+local function refresh()
+    browser.dir:reload()
+    network.look_again(g.untracked(function() return browser.here.value end))
+end
+actions.refresh = refresh
+
 -- Set below, where what is stood on is known.
 local properties_asked = function() end
 
@@ -283,6 +292,10 @@ local function key(name: string, text: string?, mods: any)
     end
     if g.untracked(compress_cell.is_open) then
         compress_cell.key(name)
+        return
+    end
+    if g.untracked(network_cell.is_open) then
+        network_cell.key(name)
         return
     end
     -- A locked archive's password is being typed: its field has the keys.
@@ -319,7 +332,7 @@ local function key(name: string, text: string?, mods: any)
         elseif letter == "f" then
             browser.filtering.value = true
             browser.typing.value = true
-        elseif letter == "r" then browser.dir:reload()
+        elseif letter == "r" then refresh()
         elseif name == "1" then config.set("view", "grid")
         elseif name == "2" then config.set("view", "list")
         elseif letter == "a" then selection.all()
@@ -380,7 +393,7 @@ local function key(name: string, text: string?, mods: any)
     elseif name == "Menu" or (name == "F10" and mods.shift) then
         local e = g.untracked(browser.selected)
         if e then actions.on_entry(e, true) else actions.on_ground(true) end
-    elseif name == "F5" then browser.dir:reload()
+    elseif name == "F5" then refresh()
     elseif name == "F3" then toggle_panes()
     elseif name == "F6" then operations.across(if mods.shift then "copy" else "move")
     elseif name == "F9" then toggle_places()
@@ -548,6 +561,8 @@ local function bar_x(): number return left() + (if places_button_shown() then H 
 local NAV = look.action_height
 local nav_w = NAV * 3 + 6 * 2
 local function path_x(): number return bar_x() + nav_w + GAP end
+-- At the window's corner, after the path.
+local function path_w(): number return math.max(120, area.value.w - path_x() - E - NAV - GAP) end
 
 local header = g.box {
     overlay = true,
@@ -575,7 +590,24 @@ local header = g.box {
         ui.action { id = "forward", name = "Forward", glyph = "chevron-right", disabled = function() return not browser.can_forward() end, on_click = browser.forward },
         ui.action { id = "up", name = "Up", glyph = "chevron-up", disabled = function() return not browser.can_up() end, on_click = browser.up },
     },
-    path_bar.new(function() return math.max(120, area.value.w - path_x() - E) end),
+    path_bar.new(path_w),
+}
+local refresh_button = g.box {
+    overlay = true,
+    attach = "corner",
+    offset_x = function() return area.value.w - E - NAV end,
+    offset_y = E,
+    height = H,
+    align = "center",
+    direction = "row",
+    ui.action {
+        id = "refresh",
+        name = "Refresh",
+        glyph = "refresh",
+        -- Lit while it is being read: over a network that takes its time.
+        lit = function() return network.can and browser.dir.refreshing == true end,
+        on_click = refresh,
+    },
 }
 
 -- ---- Below it: what is stood on, what has to be said, the filter --------------------
@@ -641,7 +673,7 @@ local filter_button = foot_field.new {
     room = field_w,
     placeholder = "Here and below",
     stop = "Stop filtering",
-    focused = function() return browser.typing.value and not path_bar.editing.value and operations.renaming.value == nil and sidebar.naming.value == nil and not properties.is_open() and not compress_cell.is_open() and not jobs_cell.typing() and not menu.is_open() end,
+    focused = function() return browser.typing.value and not path_bar.editing.value and operations.renaming.value == nil and sidebar.naming.value == nil and not properties.is_open() and not compress_cell.is_open() and not network_cell.is_open() and not jobs_cell.typing() and not menu.is_open() end,
     on_take = function() browser.typing.value = true end,
     text = function() return browser.filter.value end,
     on_change = function(text: string) browser.filter.value = text end,
@@ -685,7 +717,7 @@ local naming_button = foot_field.new {
     placeholder = "Its name",
     stop = "No new folder",
     select = "all",
-    focused = function() return not path_bar.editing.value and operations.renaming.value == nil and sidebar.naming.value == nil and not properties.is_open() and not compress_cell.is_open() and not jobs_cell.typing() and not menu.is_open() end,
+    focused = function() return not path_bar.editing.value and operations.renaming.value == nil and sidebar.naming.value == nil and not properties.is_open() and not compress_cell.is_open() and not network_cell.is_open() and not jobs_cell.typing() and not menu.is_open() end,
     wrong = function() return files:check_name(new_name.value) ~= nil end,
     text = function() return new_name.value end,
     on_change = function(text: string) new_name.value = text end,
@@ -1305,7 +1337,7 @@ local name_field = g.capsule {
         select = "stem",
         focused = function()
             return picker.saving() and not browser.filtering.value and not naming.value and not path_bar.editing.value
-                and operations.renaming.value == nil and sidebar.naming.value == nil and not menu.is_open()
+                and operations.renaming.value == nil and sidebar.naming.value == nil and not network_cell.is_open() and not menu.is_open()
         end,
         text = function() return picker.name.value end,
         on_change = function(text: string) picker.name.value = text end,
@@ -1386,6 +1418,7 @@ local window = g.window {
         foot,
         picker_bar,
         header,
+        refresh_button,
         outside,
         sidebar.new {
             pinned = pinned,
@@ -1402,6 +1435,7 @@ local window = g.window {
         view_cell.new(function() return area.value end),
         properties.new(function() return area.value end),
         compress_cell.new(function() return area.value end),
+        network_cell.new(function() return area.value end),
         menu.new(function() return area.value end),
     },
 }

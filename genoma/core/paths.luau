@@ -8,6 +8,17 @@ M.home = g.env("HOME") or "/"
 -- The trash, where a path is asked for: no folder's own.
 M.TRASH = "trash:"
 
+-- Where the folders of other machines are mounted, and what each is called
+-- (core/network): a path inside one starts there, not from this computer's
+-- root, under a name gvfs wrote for itself.
+M.roots = g.signal({} :: { [string]: string })
+function M.root(path: string): string?
+    for root in M.roots.value do
+        if path == root or string.sub(path, 1, #root + 1) == root .. "/" then return root end
+    end
+    return nil
+end
+
 -- "~", "~/x" and a trailing slash written out.
 function M.expand(path: string): string
     if path == M.TRASH or path == "trash:///" then return M.TRASH end
@@ -20,7 +31,7 @@ end
 
 -- The folder around, or nil for the root.
 function M.parent(path: string): string?
-    if path == "/" or path == M.TRASH then return nil end
+    if path == "/" or path == M.TRASH or M.roots.value[path] then return nil end
     local up = string.match(path, "^(.*)/[^/]+/?$")
     if up == nil then return nil end
     return if up == "" then "/" else up
@@ -28,7 +39,7 @@ end
 
 function M.name(path: string): string
     if path == M.TRASH then return "Trash" end
-    return string.match(path, "([^/]+)/?$") or "/"
+    return M.roots.value[path] or string.match(path, "([^/]+)/?$") or "/"
 end
 
 -- What a folder is called where it is spoken of.
@@ -50,7 +61,11 @@ function M.steps(path: string): { Step }
     local out: { Step } = {}
     if path == M.TRASH then return { { name = "Trash", path = path } } end
     local walked, rest = "/", path
-    if M.home ~= "/" and M.inside(path, M.home) then
+    local root = M.root(path)
+    if root then
+        table.insert(out, { name = M.name(root), path = root })
+        walked, rest = root, string.sub(path, #root + 1)
+    elseif M.home ~= "/" and M.inside(path, M.home) then
         table.insert(out, { name = "Home", path = M.home })
         walked, rest = M.home, string.sub(path, #M.home + 1)
     else

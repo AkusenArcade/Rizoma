@@ -9,6 +9,7 @@ local colours = require("core/colours")
 local drives = require("core/drives")
 local exchange = require("core/exchange")
 local places = require("core/places")
+local network = require("core/network")
 local operations = require("core/operations")
 local panes = require("core/panes")
 local paths = require("core/paths")
@@ -21,6 +22,7 @@ local M = {}
 M.properties = function(_: { string }) end
 -- Set by the shell: what opens the field of the new folder's name.
 M.new_folder = function() end
+M.refresh = function() end
 -- Set by the shell: what asks how some entries are compressed.
 M.compress = function(_: { any }) end
 
@@ -157,7 +159,7 @@ function M.on_ground(by_key: boolean?)
         { text = "Paste", keys = "Ctrl V", off = not holds(), act = function() operations.paste() end },
         "-",
         { text = "Select all", keys = "Ctrl A", act = selection.all },
-        { text = "Read again", keys = "F5", act = function() browser.dir:reload() end },
+        { text = "Read again", keys = "F5", act = function() M.refresh() end },
         "-",
         { text = "Open in the terminal", keys = "F4", act = function() browser.terminal(at) end },
         { text = "Copy its path", act = function() exchange.copy_path { at } end },
@@ -198,8 +200,31 @@ function M.on_place(path: string, go: () -> (), bookmark: (() -> ())?)
     show(items)
 end
 
+-- On another machine's folder.
+local function on_share(v: any)
+    -- One that waits for an answer can be given it, or forgotten.
+    local held = v.busy ~= "" and v.question == nil
+    local items: { menu.Item | string } = {
+        { text = if v.mount then "Open" else "Connect and open", off = held, act = function() network.open(v.device) end },
+        { text = "Open in a new tab", off = v.busy ~= "", act = function() network.open(v.device, true) end },
+        "-",
+        { text = "Disconnect", off = v.mount == nil or v.busy ~= "", act = function() network.disconnect(v.device) end },
+    }
+    if v.kept then
+        table.insert(items, { text = "Change", off = held, act = function() network.ask { share = v } end })
+        table.insert(items, { text = "Forget", off = held, act = function() network.forget(v.device) end })
+    else
+        table.insert(items, { text = "Keep in the list", act = function() network.keep(v.device, v.name, true) end })
+    end
+    show(items)
+end
+
 -- On a disk plugged in.
 function M.on_drive(v: any)
+    if v.network then
+        on_share(v)
+        return
+    end
     -- An internal disk is mounted where the system has it: opened only.
     if v.fixed then
         show {

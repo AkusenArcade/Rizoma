@@ -8,8 +8,10 @@ url="https://github.com/AkusenArcade/Rizoma"
 license=('MIT')
 # genoma reads, copies and draws all of it; the thumbnails other programs make
 # come from theirs.
-depends=('genoma>=0.1.33' 'hicolor-icon-theme' 'shared-mime-info')
+depends=('genoma>=0.1.36' 'hicolor-icon-theme' 'shared-mime-info')
 optdepends=('udisks2: drives mounted and ejected'
+            'gvfs: folders on other machines over SFTP'
+            'gvfs-smb: Windows and NAS shares'
             'xdg-desktop-portal: the Open and Save dialogs of other programs'
             'bubblewrap: other programs'"'"' thumbnailers, sandboxed'
             'ffmpegthumbnailer: thumbnails of videos'
