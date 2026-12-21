@@ -167,10 +167,13 @@ As built (2026-11-25). No title bar, as every Genoma app:
 - **Glance** (space, on a picture or a video; Akusen, 2026-12-21): Quick Look,
   Fitocromo's simple form. A popup over everything, centred on the window and
   free to be larger than it (82 % of it, the file's own size if smaller),
-  growing from the entry and going back to it. A picture by g.picture, its
-  thumbnail until it is decoded; a video by g.player with its sound, a click
-  pausing it, its line at the foot with the pointer. With the pointer too, the
-  name and a round button with the icon of the app that opens it. The keyboard
+  growing from the entry and going back to it, casting the floating shadow
+  (--shadow-float) and dragged anywhere on the screen by the hand (Genoma's
+  `move_window` in a popup), until it closes; what it shows lies inside its
+  outline. A picture by g.picture, its thumbnail until it is decoded; a video
+  by g.player with its sound, its line at the foot with the pointer. With the
+  pointer too, the name, a play/pause button for a video and a round button
+  with the expand glyph that opens the file in its app. The keyboard
   stays with the window: the arrows walk and the glance follows (0.12 s after
   the last step), Space or Escape put it away, Enter opens the file. Another
   folder puts it away. `rizoma glance` over IPC as Space.
