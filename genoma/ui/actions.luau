@@ -10,6 +10,7 @@ local drives = require("core/drives")
 local exchange = require("core/exchange")
 local places = require("core/places")
 local network = require("core/network")
+local nearby = require("core/nearby")
 local operations = require("core/operations")
 local panes = require("core/panes")
 local paths = require("core/paths")
@@ -116,6 +117,15 @@ function M.on_entry(e: any, by_key: boolean?)
         add { text = "Extract to…", act = function() archives.extract_to(list) end }
     end
     add { text = "Compress…", act = function() M.compress(if #list > 1 then g.untracked(function() return selection.entries() end) else { e }) end }
+    -- To a phone or a computer nearby, through Bioma (LocalSend).
+    local devices = g.untracked(nearby.devices)
+    if #devices > 0 then
+        local to: { menu.Item } = {}
+        for _, d in devices do
+            table.insert(to, { text = d.alias, act = function() nearby.send(d, list) end })
+        end
+        add { text = "Send to", more = to }
+    end
     add "-"
     add { text = "Cut", keys = "Ctrl X", act = function() exchange.cut(list) end }
     add { text = "Copy", keys = "Ctrl C", act = function() exchange.copy(list) end }
