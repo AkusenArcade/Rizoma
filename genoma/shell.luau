@@ -36,6 +36,7 @@ local swatches = require("ui/swatches")
 local tabs = require("ui/tabs")
 local places = require("core/places")
 local preview = require("ui/preview")
+local glance = require("ui/glance")
 local properties = require("ui/properties")
 local compress_cell = require("ui/compress_cell")
 local network = require("core/network")
@@ -246,8 +247,19 @@ local function toggle_preview()
     end
 end
 
+-- Space: a glance at the picture or the video stood on, or away with it.
+local function toggle_glance()
+    if g.untracked(function() return glance.open.value end) then
+        glance.open.value = false
+    elseif glance.kind(g.untracked(browser.selected)) ~= nil then
+        glance.open.value = true
+    end
+end
+
 local function escape()
-    if g.untracked(function() return naming.value end) then
+    if g.untracked(function() return glance.open.value end) then
+        glance.open.value = false
+    elseif g.untracked(function() return naming.value end) then
         naming.value = false
     elseif g.untracked(function() return jobs_cell.open.value end) and g.untracked(jobs_cell.quiet) then
         jobs_cell.open.value = false
@@ -372,6 +384,7 @@ local function key(name: string, text: string?, mods: any)
         return
     end
     if name == "Return" or name == "KP_Enter" then
+        glance.open.value = false
         enter()
     elseif name == "BackSpace" then
         local typed = g.untracked(function() return browser.filter.value end)
@@ -397,7 +410,7 @@ local function key(name: string, text: string?, mods: any)
     elseif name == "F3" then toggle_panes()
     elseif name == "F6" then operations.across(if mods.shift then "copy" else "move")
     elseif name == "F9" then toggle_places()
-    elseif name == "space" then toggle_preview()
+    elseif name == "space" then toggle_glance()
     elseif name == "XF86Back" then browser.back()
     elseif name == "XF86Forward" then browser.forward()
     elseif text and #text > 0 and string.match(text, "^[^%c ]") then
@@ -972,6 +985,15 @@ properties_asked = function()
     actions.properties(if #list > 0 then list else { g.untracked(function() return browser.here.value end) })
 end
 
+local glance_anchor, glance_popup = glance.new {
+    area = function() return area.value end,
+    origin = stood_at,
+    on_open = function()
+        glance.open.value = false
+        open_chosen()
+    end,
+}
+
 local preview_pane = preview.new {
     pinned = preview_pinned,
     open = function() return peeking.value end,
@@ -1055,6 +1077,8 @@ g.ipc("rizoma", {
     up = function(): string browser.up() return "ok" end,
     stand = function(place: string): string browser.stand(tonumber(place) or 1) return "ok" end,
     activate = function(): string open_chosen() return "ok" end,
+    -- Space's glance at what is stood on.
+    glance = function(): string toggle_glance() return "ok" end,
     -- Another program's dialog: its accept button, and its Cancel.
     accept = function(): string
         if not g.untracked(picker.on) then return "no dialog" end
@@ -1437,6 +1461,8 @@ local window = g.window {
         compress_cell.new(function() return area.value end),
         network_cell.new(function() return area.value end),
         menu.new(function() return area.value end),
+        glance_anchor,
+        glance_popup,
     },
 }
 

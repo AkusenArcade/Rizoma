@@ -157,13 +157,23 @@ As built (2026-11-25). No title bar, as every Genoma app:
 - **Foot**: FILTER and NEW FOLDER, which become the fields they open, and
   PREVIEW; then what is stood on (the grid only: the list says it in its columns) or a notice. In a
   narrow window the buttons keep their drawing only.
-- **Preview** (space, or the view cell): a pane that grows from the entry stood
+- **Preview** (its button in the foot, or the view cell; never a key): a pane that grows from the entry stood
   on and goes back to it. Pinned beside the folder where both have room (660),
   floating on the side the entry is not where they do not. Pictures (moving
   ones move), the first page or frame of what has a thumbnailer, the head of a
   text, a folder's first names; below, name, type, size, date, what opens it.
   With nothing stood on, the folder's own. Read 0.12 s after the last step, so
   walking with the arrows reads nothing on the way.
+- **Glance** (space, on a picture or a video; Akusen, 2026-12-21): Quick Look,
+  Fitocromo's simple form. A popup over everything, centred on the window and
+  free to be larger than it (82 % of it, the file's own size if smaller),
+  growing from the entry and going back to it. A picture by g.picture, its
+  thumbnail until it is decoded; a video by g.player with its sound, a click
+  pausing it, its line at the foot with the pointer. With the pointer too, the
+  name and a round button with the icon of the app that opens it. The keyboard
+  stays with the window: the arrows walk and the glance follows (0.12 s after
+  the last step), Space or Escape put it away, Enter opens the file. Another
+  folder puts it away. `rizoma glance` over IPC as Space.
 
 - **Lists longer than their room** fade at the foot while there is more, and
   show a mark down their side while they move, as Bioma's do.
@@ -259,7 +269,7 @@ a drag past a threshold moves, a tap selects.
 Keys: arrows, Home/End, Page Up/Down, Enter, BackSpace and Alt+↑ (up),
 Alt+←/→, Alt+Home, Ctrl+H, Ctrl+L, Ctrl+F or just typing (filter), Ctrl+1/2
 (grid, list), F5 or Ctrl+R, F9 (places),
-space (preview), Ctrl+C/X/V, Ctrl+Z, F2, F4 (terminal), Ctrl+Shift+N, Delete
+space (glance), Ctrl+C/X/V, Ctrl+Z, F2, F4 (terminal), Ctrl+Shift+N, Delete
 (trash), Shift+Delete (for good, asked), Alt+0…6 (colours), Ctrl+T/W/Tab (tabs),
 F3, Tab, F6 (panes), Ctrl+D (bookmark), Alt+Enter (properties), Menu, Escape.
 
