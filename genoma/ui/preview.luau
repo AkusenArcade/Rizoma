@@ -75,9 +75,12 @@ end)
 -- Pictures that may move are shown as they are; the rest by their thumbnail,
 -- which any format has and which is the right way up.
 local MOVING = { ["image/gif"] = true, ["image/webp"] = true, ["image/apng"] = true }
+-- Videos play where Genoma plays them (g.player, 0.1.43 on).
+local can_play = (g :: any).player ~= nil
 local function kind_of(e: any): string
     if e.broken or e.path == paths.TRASH then return "other" end
     if e.dir then return "folder" end
+    if can_play and not e.deleted and e.size > 0 and string.sub(e.mime, 1, 6) == "video/" then return "video" end
     if MOVING[e.mime] and e.size < 32e6 then return "moving" end
     if thumbnails:can(e.mime) then return "pictured" end
     if apps_mime:is_a(e.mime, "text/plain") or e.mime == "application/json" or e.mime == "application/xml" then
@@ -113,6 +116,102 @@ local function picture(src: () -> string?, e: any, width: number, height: number
         g.box {
             present = function() return src() == nil end,
             emblem(e, 96),
+        },
+    }
+end
+
+-- A video playing, muted, round and round, in the pane's width: its
+-- thumbnail until its first frame. A click gives it its sound or takes it
+-- away; the line under it is where it is, and a press or a drag along it
+-- goes there.
+local function video_head(e: any, width: number, height: number): any
+    local thumb = g.computed(function(): string?
+        return thumbnails:of(e.path, { size = "x-large", modified = e.modified, mime = e.mime })
+    end)
+    local player = (g :: any).player { src = e.path, playing = true, muted = true, loop = true }
+    -- As tall as the video is for the width, within the room there is.
+    local function tall(): number
+        local w, h = player.width, player.height
+        if w > 0 and h > 0 then return math.max(48, math.min(height, width * h / w)) end
+        return math.min(height, width * 9 / 16)
+    end
+    local function along(): number
+        local d = player.duration
+        return if d and d > 0 then math.clamp(player.position / d, 0, 1) else 0
+    end
+    local hovered = g.signal(false)
+    local dragged = 0
+    local function go(x: number)
+        local d = g.untracked(function() return player.duration end)
+        if d and d > 0 then player:seek(math.clamp(x / width, 0, 1) * d, { exact = true }) end
+    end
+    local radius = look.round(look.radius_well)
+    return g.box {
+        width = width,
+        direction = "column",
+        align = "stretch",
+        gap = 4,
+        g.box {
+            id = "preview_video",
+            width = width,
+            height = tall,
+            align = "center",
+            justify = "center",
+            on_hover = function(inside: boolean) hovered.value = inside end,
+            on_click = function(button: number)
+                if button == 272 then player.muted = not g.untracked(function() return player.muted end) end
+            end,
+            g.image {
+                present = function() return player.frame == nil and thumb.value ~= nil end,
+                width = width,
+                height = tall,
+                radius = radius,
+                fit = "contain",
+                src = function() return thumb.value or "" end,
+            },
+            (g :: any).video { player = player, width = width, height = tall, radius = radius, fit = "contain" },
+            -- Its sound: said while the pointer is over it, or while it is
+            -- heard.
+            g.capsule {
+                present = function() return hovered.value or not player.muted end,
+                overlay = true,
+                right = 8,
+                bottom = 8,
+                width = 26,
+                height = 26,
+                radius = look.round(13),
+                align = "center",
+                justify = "center",
+                fill = look.cell,
+                rim_top = look.rim,
+                rim_bottom = look.line,
+                g.box { present = function() return player.muted end, ui.glyph("sound-off", 16, function() return false end) },
+                g.box { present = function() return not player.muted end, ui.glyph("sound-on", 16) },
+            },
+        },
+        g.box {
+            id = "preview_line",
+            width = width,
+            height = 12,
+            on_press = function(button: number, x: number)
+                if button ~= 272 then return end
+                dragged = x
+                go(x)
+            end,
+            on_drag = function(dx: number)
+                dragged += dx
+                go(dragged)
+            end,
+            g.capsule { overlay = true, left = 0, bottom = 5, width = width, height = 2, radius = look.round(1), fill = look.line },
+            g.capsule {
+                overlay = true,
+                left = 0,
+                bottom = 5,
+                height = 2,
+                radius = look.round(1),
+                width = function() return math.max(2, width * along()) end,
+                fill = look.primary,
+            },
         },
     }
 end
@@ -307,6 +406,8 @@ local function page(e: any, width: number, height: () -> number): any
             return thumbnails:of(e.path, { size = "x-large", modified = if e.deleted then nil else e.modified, mime = e.mime })
         end)
         head = picture(function() return made.value end, e, inner, math.min(room, inner))
+    elseif kind == "video" then
+        head = video_head(e, inner, math.min(room, inner))
     elseif kind == "text" then
         head = text_head(e, inner, room)
     elseif kind == "many" then
