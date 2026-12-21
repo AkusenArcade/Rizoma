@@ -57,6 +57,61 @@ function M.name(entry: () -> any, text: any): any
     }
 end
 
+-- A video's thumbnail scrubbed: the pointer along it shows the frame at
+-- that place, a line under it saying how far in. One player for the
+-- window, opened on the video the pointer comes onto, closed as it leaves.
+-- Only where Genoma plays video (g.player, from 0.1.43).
+local SCRUB_LEAST = 64
+local can_scrub = (g :: any).player ~= nil
+local scrub: any = if can_scrub then (g :: any).player { playing = false, muted = true } else nil
+local scrub_path = g.signal("")
+local scrub_at = g.signal(0)
+-- The place last asked for, not yet sought: seeks are spaced, the last one
+-- always made.
+local wanted: number? = nil
+local spacing = false
+local function seek_wanted()
+    if scrub == nil or wanted == nil or spacing then return end
+    local length = g.untracked(function() return scrub.duration end)
+    if length == nil then return end
+    scrub:seek(wanted * length, { exact = true })
+    wanted = nil
+    spacing = true
+    g.after(0.08, function()
+        spacing = false
+        seek_wanted()
+    end)
+end
+if scrub then
+    g.watch(function() return scrub.duration end, function(length: number?)
+        if length then seek_wanted() end
+    end)
+end
+
+local function scrubbing(e: any): boolean
+    return can_scrub and e ~= nil and not e.dir and not e.deleted and type(e.mime) == "string" and string.sub(e.mime, 1, 6) == "video/"
+end
+
+local function scrub_enter(e: any, x: number, size: number)
+    if scrub_path.value ~= e.path then
+        scrub_path.value = e.path
+        local ok = pcall(function() scrub:open(e.path) end)
+        if not ok then scrub_path.value = "" return end
+    end
+    local at = math.clamp(x / size, 0, 1)
+    scrub_at.value = at
+    wanted = at
+    seek_wanted()
+end
+
+local function scrub_leave(e: any)
+    if e and scrub_path.value == e.path then
+        scrub_path.value = ""
+        wanted = nil
+        scrub:close()
+    end
+end
+
 -- `entry()` may be nil while its row goes.
 function M.picture(entry: () -> any, size: number, pictured: boolean): any
     local thumb = g.computed(function(): string?
@@ -89,6 +144,47 @@ function M.picture(entry: () -> any, size: number, pictured: boolean): any
             radius = look.round(math.min(8, size / 6)),
             fit = "contain",
             src = function() return thumb.value or "" end,
+            on_move = if can_scrub and size >= SCRUB_LEAST then function(x: number, _: number)
+                local e = g.untracked(entry)
+                if scrubbing(e) then scrub_enter(e, x, size) end
+            end else nil,
+            on_hover = if can_scrub and size >= SCRUB_LEAST then function(inside: boolean)
+                if not inside then scrub_leave(g.untracked(entry)) end
+            end else nil,
+        },
+        -- The frame under the pointer, over the thumbnail, while it is
+        -- scrubbed; one node only, on the entry scrubbed.
+        g.each {
+            overlay = true,
+            left = 0,
+            top = 0,
+            items = function()
+                local e = entry()
+                return if can_scrub and size >= SCRUB_LEAST and e ~= nil and scrub_path.value == e.path then { e.path } else {}
+            end,
+            key = function(p: string) return p end,
+            row = function()
+                return g.box {
+                    width = size,
+                    height = size,
+                    (g :: any).video {
+                        player = scrub,
+                        width = size,
+                        height = size,
+                        radius = look.round(math.min(8, size / 6)),
+                        fit = "contain",
+                    },
+                    g.capsule {
+                        overlay = true,
+                        left = 0,
+                        bottom = 0,
+                        height = 2,
+                        radius = look.round(1),
+                        width = function() return math.max(2, size * scrub_at.value) end,
+                        fill = look.primary,
+                    },
+                }
+            end,
         },
         -- A link says so at its corner.
         g.capsule {
