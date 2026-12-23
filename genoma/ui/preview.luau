@@ -198,8 +198,8 @@ local function video_head(e: any, width: number, height: number): any
                 dragged = x
                 go(x)
             end,
-            on_drag = function(dx: number)
-                dragged += dx
+            on_drag = function(x: number)
+                dragged = x
                 go(dragged)
             end,
             g.capsule { overlay = true, left = 0, bottom = 5, width = width, height = 2, radius = look.round(1), fill = look.line },
