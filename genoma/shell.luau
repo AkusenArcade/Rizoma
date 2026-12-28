@@ -630,8 +630,9 @@ local refresh_button = g.box {
 local FIELD = 240
 -- Beside the field, the colours: one pressed shows only what is marked so.
 local COLOURS = swatches.width(#colours.list) + 24
+local colours_least: () -> number
 local function colours_shown(): boolean
-    return browser.filtering.value and not browser.in_trash() and width() > 520
+    return browser.filtering.value and not browser.in_trash() and width() > colours_least()
 end
 -- What the cells on the right take.
 local function right_w(): number return if jobs_cell.there.value then H * 2 + 8 else H end
@@ -641,37 +642,97 @@ local function asking(): boolean return browser.notice.value ~= nil and browser.
 -- choices, the name, CANCEL and the accept button.
 -- What is saved is called, in the dialog's bar.
 local NAME_W = 220
-local function picker_w(): number
-    if not picker.on() or asking() then return 0 end
-    local function w(label: string): number return math.ceil(foot_field.word(string.upper(label))) + 28 + 8 end
-    local sum = w("Cancel") + w(picker.accept_label()) - 8
+-- A button of the bar, and the gap before it.
+local function chip_w(label: string): number return math.ceil(foot_field.word(label)) + 28 + 8 end
+-- CANCEL and the accept button: never left out.
+local function answers_w(): number return chip_w("Cancel") + chip_w(picker.accept_label()) - 8 end
+-- The filter's button with its whole name; 0 where there is nothing to pick.
+local function kind_w(): number
     local filters = picker.filters()
-    if #filters > 1 then
-        local f = filters[picker.filter.value or 0]
-        sum += w(if f then f.name else "")
-    end
-    if #picker.choices() > 0 then sum += w("Options") end
-    if picker.saving() then sum += NAME_W + 8 end
-    return sum
+    if #filters < 2 then return 0 end
+    local f = filters[picker.filter.value or 0]
+    return chip_w(if f then f.name else "")
+end
+-- The bar with all of it, room or not.
+local function picker_whole(): number
+    if not picker.on() or asking() then return 0 end
+    return answers_w() + kind_w() + (if #picker.choices() > 0 then chip_w("Options") else 0) + (if picker.saving() then NAME_W + 8 else 0)
 end
 local function wordless(): boolean
-    return width() < (if asking() then 1000 else 700) + (if browser.filtering.value then COLOURS + 60 else 0) + math.max(0, picker_w() - 200)
+    return width() < (if asking() then 1000 else 700) + (if browser.filtering.value then COLOURS + 60 else 0) + math.max(0, picker_whole() - 200)
 end
 -- The ones that make something new lose their words first.
 local function brief(): boolean
-    return width() < (if asking() then 1300 else 1000) + (if browser.filtering.value then COLOURS + 60 else 0) + math.max(0, picker_w() - 200)
+    return width() < (if asking() then 1300 else 1000) + (if browser.filtering.value then COLOURS + 60 else 0) + math.max(0, picker_whole() - 200)
 end
 local function button_w(label: string, new: boolean?): number return foot_field.width(label, if new then brief() else wordless()) end
-local function field_w(): number
-    return math.min(FIELD, math.max(120, width() - right_w() - GAP * 2 - (look.action_height + 8) * 4))
+-- In a dialog the answers come before the colours.
+function colours_least(): number
+    if not picker.on() then return 520 end
+    return math.max(520, right_w() + GAP * 2 + answers_w() + (look.action_height + 8) * 2 + FIELD + 8 + COLOURS)
 end
-local function foot_room(): number
-    local used = (if browser.filtering.value then field_w() else button_w("Filter")) + 8 + (if colours_shown() then COLOURS + 8 else 0) + button_w("Preview") + 8
+local function field_w(): number
+    local answers = if picker.on() and not asking() then answers_w() else 0
+    return math.min(FIELD, math.max(120, width() - right_w() - GAP * 2 - answers - (look.action_height + 8) * (if picker.on() then 2 else 4)))
+end
+-- What the buttons on the left take, one of them a field perhaps.
+local function left_w(): number
+    return (if browser.filtering.value then field_w() else button_w("Filter")) + 8 + (if colours_shown() then COLOURS + 8 else 0) + button_w("Preview") + 8
         + (if picker.on() then 0 else button_w("Two panes") + 8)
         + (if browser.in_trash() then button_w("Put back") + 8 + button_w("Empty")
             elseif naming.value then field_w() else button_w("New folder", true))
-        + (if tabs.any() or picker.on() then 0 else 8 + button_w("New tab", true)) + GAP
-        + (if picker_w() > 0 then picker_w() + GAP else 0)
+        + (if tabs.any() or picker.on() then 0 else 8 + button_w("New tab", true))
+end
+-- What of the dialog's bar there is room for beside them: a field opened on
+-- the left takes its room from the filter's button, which is cut short, then
+-- goes with the rest until the field closes.
+local LEAST, NAME_LEAST = 96, 96
+type Bar = { sum: number, name: number, options: boolean, kind: number }
+-- A field that closes keeps its room until it is a button again.
+local field_there = g.signal(false)
+local field_gone: any = nil
+g.watch(function() return browser.filtering.value or naming.value end, function(on: boolean)
+    if field_gone then field_gone:stop() end
+    field_gone = nil
+    if on then
+        field_there.value = true
+    else
+        field_gone = g.after(look.CLOSE, function() field_there.value = false end)
+    end
+end)
+local picker_bar_fits = g.computed(function(): Bar
+    if not picker.on() or asking() then return { sum = 0, name = 0, options = false, kind = 0 } end
+    local field = browser.filtering.value or naming.value or field_there.value
+    local left_now = left_w()
+    if field and not (browser.filtering.value or naming.value) then
+        left_now += field_w() - look.action_height
+    end
+    local room = width() - right_w() - GAP * 2 - left_now
+    local sum = answers_w()
+    local function fits(w: number): boolean
+        if w == 0 or (field and sum + w > room) then return false end
+        sum += w
+        return true
+    end
+    local kind = kind_w()
+    local option_w = if #picker.choices() > 0 then chip_w("Options") else 0
+    -- The name saved gives way first, down to its least.
+    local name = 0
+    if picker.saving() then
+        name = math.clamp(room - sum - option_w - (if field then 0 else math.min(kind, LEAST)) - 8, NAME_LEAST, NAME_W)
+        if not fits(name + 8) then name = 0 end
+    end
+    local options = sum + option_w <= room and fits(option_w)
+    if kind > 0 then
+        kind = math.min(kind, math.max(room - sum, 0))
+        if kind < LEAST and kind < kind_w() then kind = 0 end
+        sum += kind
+    end
+    return { sum = sum, name = name, options = options, kind = kind }
+end)
+local function picker_w(): number return picker_bar_fits.value.sum end
+local function foot_room(): number
+    local used = left_w() + GAP + (if picker_w() > 0 then picker_w() + GAP else 0)
     return math.max(120, width() - right_w() - GAP - used)
 end
 
@@ -1337,8 +1398,8 @@ end
 -- What is saved is called: a field, the keys its while nothing else has them.
 local name_field = g.capsule {
     id = "picker-name",
-    present = picker.saving,
-    width = NAME_W,
+    present = function() return picker_bar_fits.value.name > 0 end,
+    width = function() return picker_bar_fits.value.name end,
     height = H,
     radius = look.round(H / 2),
     padding_x = 16,
@@ -1351,7 +1412,7 @@ local name_field = g.capsule {
     on_click = function() end,
     g.field {
         id = "picker-name-field",
-        width = NAME_W - 32,
+        width = function() return math.max(0, picker_bar_fits.value.name - 32) end,
         size = look.font_label,
         font = look.expressive,
         color = look.text,
@@ -1374,23 +1435,27 @@ local picker_bar = g.box {
     attach = "corner",
     -- A question asked has the foot, with its own answers.
     present = function() return picker.on() and not asking() end,
-    offset_x = function() return area.value.w - E - right_w() - GAP - picker_w() end,
+    -- Against its right end: what changes its width moves only what is left
+    -- of it.
+    width = function() return area.value.w - E - right_w() - GAP end,
     offset_y = function() return area.value.h - E - H end,
     height = H,
     direction = "row",
     align = "center",
+    justify = "end",
     gap = 8,
     ui.action {
         id = "picker-filter",
         name = "Kind of file",
-        present = function() return #picker.filters() > 1 end,
+        present = function() return picker_bar_fits.value.kind > 0 end,
+        width = function() return picker_bar_fits.value.kind - 8 end,
         label = filter_name,
         on_click = pick_filter,
     },
     ui.action {
         id = "picker-options",
         label = "Options",
-        present = function() return #picker.choices() > 0 end,
+        present = function() return picker_bar_fits.value.options end,
         on_click = pick_options,
     },
     name_field,

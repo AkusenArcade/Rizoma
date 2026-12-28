@@ -294,6 +294,10 @@ function M.action(t: { [string]: any }): any
     if dashed then
         node.dash, node.dash_gap = 3, 3
     end
+    if t.width then
+        node.width, node.min_width, node.clip = t.width, nil, true
+        node.transition.width = "cell_open"
+    end
     if t.glyph then table.insert(node, M.glyph(t.glyph, 16, function() return false end, ink)) end
     if t.label then
         table.insert(node, g.text {
@@ -304,6 +308,8 @@ function M.action(t: { [string]: any }): any
             size = look.font_action,
             weight = function() return if filled() then 700 else 500 end,
             tracking = 0.04,
+            max_width = if t.width then function() return math.max(0, t.width() - 28) end else nil,
+            ellipsize = if t.width then "end" else nil,
         })
     end
     return g.capsule(node)
