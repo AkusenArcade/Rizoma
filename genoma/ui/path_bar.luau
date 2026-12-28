@@ -387,6 +387,8 @@ function M.new(room: () -> number): any
                 caret_color = look.primary,
                 selection_color = look.chosen,
                 placeholder = "A folder's path",
+                -- Typed over at once, or taken with a copy.
+                select = "all",
                 focused = function() return M.editing.value end,
                 text = function() return completion.typed.value end,
                 on_change = function(text: string) completion.typed.value = text end,
