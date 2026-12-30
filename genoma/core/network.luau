@@ -44,7 +44,7 @@ local file = g.file { path = (g.env("XDG_CONFIG_HOME") or (paths.home .. "/.conf
 M.kept = g.computed(function(): { Kept }
     local out: { Kept } = {}
     if not has then return out end
-    local ok, read = pcall(g.parse_json, file.text or "")
+    local ok, read = pcall(g.json.decode, file.text or "")
     if not ok or type(read) ~= "table" or type(read.drives) ~= "table" then return out end
     for _, d in read.drives do
         local at = if type(d) == "table" and type(d.uri) == "string" then shares:parse(d.uri) else nil
@@ -55,7 +55,7 @@ M.kept = g.computed(function(): { Kept }
     return out
 end)
 local function kept(): { Kept } return table.clone(g.untracked(function() return M.kept.value end)) end
-local function write(list: { Kept }) file:write(g.to_json({ drives = list }, true)) end
+local function write(list: { Kept }) file:write(g.json.encode({ drives = list }, true)) end
 
 local WHY: { [string]: string } = { password = "password needed", refused = "wrong password", unreachable = "does not answer", missing = "not supported here", busy = "in use" }
 

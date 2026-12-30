@@ -48,7 +48,7 @@ local function filter_of(raw: any): picker.Filter?
     return { name = raw[1], kinds = kinds, raw = raw }
 end
 
-local function same(a: any, b: any): boolean return g.to_json(a) == g.to_json(b) end
+local function same(a: any, b: any): boolean return g.json.encode(a) == g.json.encode(b) end
 
 -- The filters, and which is shown at first: the current one, added when the
 -- program's list does not have it.
@@ -157,7 +157,7 @@ local function elsewhere(r: picker.Request, answer: (result: picker.Result?) -> 
     g.process {
         command = { self, "--pick" },
         env = {
-            RIZOMA_PICK = g.to_json(request),
+            RIZOMA_PICK = g.json.encode(request),
             RIZOMA_IPC = IPC .. "-" .. id,
             RIZOMA_PORTAL_IPC = IPC,
             GENOMA = g.env("RIZOMA_GENOMA") or "",
@@ -416,7 +416,7 @@ if desktop.mode == "portal" then
         -- selection has not. Then `answer`, with the rest.
         more = function(id: string, ...: string): string
             if pending[id] == nil then return "unknown" end
-            local ok, list = pcall(g.parse_json, table.concat({ ... }, " "))
+            local ok, list = pcall(g.json.decode, table.concat({ ... }, " "))
             if not ok or type(list) ~= "table" then return "not a list" end
             told[id] = told[id] or {}
             for _, p in list do table.insert(told[id], p) end
@@ -426,7 +426,7 @@ if desktop.mode == "portal" then
             local answer, before = pending[id], told[id]
             pending[id], told[id] = nil, nil
             if answer == nil then return "unknown" end
-            local ok, result = pcall(g.parse_json, table.concat({ ... }, " "))
+            local ok, result = pcall(g.json.decode, table.concat({ ... }, " "))
             if ok and type(result) == "table" and before then result.paths = before end
             answer(if ok and type(result) == "table" and type(result.paths) == "table" then result else nil)
             return "ok"
@@ -449,7 +449,7 @@ elseif desktop.mode == "portal-auto" then
 elseif desktop.mode == "pick" then
     -- A dialog of its own, for a request the portal's process could not
     -- take at once: the choice goes back to it, then this ends.
-    local ok, request = pcall(g.parse_json, g.env("RIZOMA_PICK") or "")
+    local ok, request = pcall(g.json.decode, g.env("RIZOMA_PICK") or "")
     if ok and type(request) == "table" then
         local id = tostring(request.id)
         local r = request :: picker.Request
@@ -457,7 +457,7 @@ elseif desktop.mode == "pick" then
             local bin = g.env("RIZOMA_GENOMA")
             local function tell(verb: string, what: any, after: () -> ())
                 g.process {
-                    command = { if bin and bin ~= "" then bin else "genoma", "ipc", "portal", verb, id, g.to_json(what) },
+                    command = { if bin and bin ~= "" then bin else "genoma", "ipc", "portal", verb, id, g.json.encode(what) },
                     env = { GENOMA_IPC = g.env("RIZOMA_PORTAL_IPC") or "rizoma-portal" },
                     on_exit = after,
                 }

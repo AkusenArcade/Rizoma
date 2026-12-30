@@ -44,7 +44,7 @@ local kept: { [string]: any } = {}
 local signals: { [string]: any } = {}
 do
     if file.text then
-        local ok, parsed = pcall(g.parse_json, file.text)
+        local ok, parsed = pcall(g.json.decode, file.text)
         if ok and type(parsed) == "table" then kept = parsed end
     end
     for key, default in M.defaults do
@@ -67,7 +67,7 @@ function M.set(key: string, value: any)
         saving = nil
         local out = table.clone(kept)
         for k, s in signals do out[k] = g.untracked(function() return s.value end) end
-        file:write(g.to_json(out, true))
+        file:write(g.json.encode(out, true))
     end)
 end
 

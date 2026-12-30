@@ -16,7 +16,7 @@ export type Device = { id: string, alias: string, model: string, type: string }
 function M.devices(): { Device }
     local text = file.text
     if not text or text == "" then return {} end
-    local ok, parsed = pcall(g.parse_json, text)
+    local ok, parsed = pcall(g.json.decode, text)
     if not ok or type(parsed) ~= "table" or type(parsed.devices) ~= "table" then return {} end
     return parsed.devices
 end

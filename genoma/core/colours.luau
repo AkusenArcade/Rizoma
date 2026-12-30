@@ -44,7 +44,7 @@ local file = g.file { path = home .. "/rizoma/colours.json" }
 
 local function read(text: string?): { [string]: string }
     local out: { [string]: string } = {}
-    local ok, parsed = pcall(g.parse_json, text or "{}")
+    local ok, parsed = pcall(g.json.decode, text or "{}")
     if ok and type(parsed) == "table" then
         for path, key in parsed do
             if type(path) == "string" and type(key) == "string" and by_key[key] then out[path] = key end
@@ -62,7 +62,7 @@ function M.known(): { [string]: string } return known.value end
 
 local function keep(next_known: { [string]: string })
     known.value = next_known
-    written = g.to_json(next_known, true)
+    written = g.json.encode(next_known, true)
     file:write(written)
 end
 local function now(): { [string]: string } return g.untracked(function() return known.value end) end
